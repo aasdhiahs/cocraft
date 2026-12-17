@@ -1,7 +1,7 @@
 {
   "name": "cocraft",
   "productName": "CoCraft",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "CoCraft - AI 守密人跑团台（Windows 桌面版）",
   "author": "CoCraft",
@@ -64,7 +64,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://updates.example.invalid/cocraft/"
+        "url": "https://github.com/sadhuashdu/cocraft/releases/latest/download/"
       }
     ]
   },
@@ -85,5 +85,13 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "ws": "^8.23.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sadhuashdu/cocraft.git"
+  },
+  "homepage": "https://github.com/sadhuashdu/cocraft#readme",
+  "bugs": {
+    "url": "https://github.com/sadhuashdu/cocraft/issues"
   }
 }

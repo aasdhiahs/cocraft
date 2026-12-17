@@ -120,6 +120,10 @@ function parseLatestYml(text) {
   let repo = arg('repo') || process.env.GITHUB_REPO || process.env.GITHUB_REPOSITORY || '';
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const version = pkg.version;
+  if (!repo && pkg.repository) {
+    const m = String(typeof pkg.repository === 'string' ? pkg.repository : pkg.repository.url || '').match(/github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/);
+    if (m) repo = `${m[1]}/${m[2]}`;
+  }
   const tag = `v${version}`;
   const outDir = path.resolve(ROOT, arg('dir', 'release-github'));
   const skipBuild = flag('skip-build');

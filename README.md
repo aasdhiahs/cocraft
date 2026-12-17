@@ -1,10 +1,18 @@
-# CoCraft · AI 守密人跑团台（Windows 桌面版）v0.3.0
+# CoCraft · AI 守密人跑团台（Windows 桌面版）v0.3.1
 
 > 一个装完即用、双击就开团的 **CoC 7th（克苏鲁的呼唤第 7 版）** 跑团软件：39 部模组的公开简介已全部爬进入库，选好就能开团；也可以导入自己的正文、自建剧本、让 AI 或离线模板守秘把团带完。所有剧本、角色卡与存档只保存在本机。
 
 ![首页](smoke/01-home.png)
 
 ---
+
+## v0.3.1 更新（GitHub Releases 更新源）
+
+- **更新源改为 GitHub Releases**：`package.json → build.publish[0].url` 指向 `https://github.com/sadhuashdu/cocraft/releases/latest/download/`，客户端默认直接检查该仓库最新 Release 的 `latest.yml` 与安装包；设置页「自定义更新源地址」也可以只填仓库链接 `https://github.com/sadhuashdu/cocraft`，会自动映射到同一地址。
+- **一键发版**：`npm run release:github`（`GITHUB_TOKEN=…`，仓库默认取 `package.json` 的 `repository`）→ 构建 0.3.1 安装版 / 便携版 → 创建或复用 `v0.3.1` Release → 上传 `latest.yml`、`CoCraft-Setup-0.3.1.exe`、`.blockmap`、便携版。
+- **仓库**：https://github.com/sadhuashdu/cocraft（Public；源码 + 文档 + 每次发布的 Release 资产即更新源）。
+- 安装包：`CoCraft-Setup-0.3.1.exe` / `CoCraft-0.3.1-portable.exe`。
+- 测试：`npm test` 49 项全过。
 
 ## v0.3.0 更新（联机模式 M2）
 
@@ -19,13 +27,13 @@
 
 ## v0.3.0 更新（远程更新模块）
 
-- **远程更新（M2.5）**：设置页底部新增「更新」面板，显示当前版本与状态（检查中 / 已是最新 / 发现新版本 + 更新说明 / 下载进度条 / 已就绪 / 温和错误提示）。技术路线：`electron-updater`（生产依赖）+ 可配置的 HTTPS 静态更新源（generic feed，默认占位 `https://updates.example.invalid/cocraft/`，可在设置页改成自己的地址，或由环境变量 `COCRAFT_UPDATE_FEED` 覆盖）。
+- **远程更新（M2.5）**：设置页底部新增「更新」面板，显示当前版本与状态（检查中 / 已是最新 / 发现新版本 + 更新说明 / 下载进度条 / 已就绪 / 温和错误提示）。技术路线：`electron-updater`（生产依赖）+ 可配置的 HTTPS 静态更新源（generic feed，0.3.1 起默认指向 GitHub Releases `https://github.com/sadhuashdu/cocraft/releases/latest/download/`，可在设置页改成自己的地址，或由环境变量 `COCRAFT_UPDATE_FEED` 覆盖）。
 - **绝不静默安装**：`autoDownload=false`、`autoInstallOnAppQuit=false`；只有用户点「重启并安装」才执行 `quitAndInstall`。启动 5 秒后静默检查（每 24 小时最多一次、失败静默、不阻塞首屏），发现新版本只在右下角提示一次；点「稍后」记入 `dismissedUpdateVersion`，同一版本不再提醒。
 - **便携版**：不参与 NSIS 自动安装，只请求 feed 的 `latest.yml` 做数值版本比较，提示手动下载，且只允许打开与 feed 同源的下载页。
 - **安全**：feed 只接受 `https://`（仅 `127.0.0.1` / `localhost` 允许 http 用于本地测试），主进程二次校验；安装包按 `latest.yml` 的 `sha512` 校验，校验失败进入错误状态且不可安装；更新说明纯文本渲染并截断 600 字；未打包/开发模式禁止安装。
 - **GitHub 仓库更新源**：设置页「自定义更新源地址」可直接填 GitHub 仓库链接（`https://github.com/用户名/仓库`），软件自动映射为 `…/releases/latest/download/` 拉取 `latest.yml` 与安装包；`npm run release:github`（`GITHUB_TOKEN` + `GITHUB_REPO=owner/repo`）一键构建并发布到 GitHub Releases，详见 `docs/发布与更新.md` 第 6 节。
 - **测试与文档**：新增 `electron/tests/updater.test.cjs`（20 项：版本比较、状态机、安装门禁、静默频率与忽略版本、feed 校验与优先级、便携版分支），`npm test` 共 35 项；`npm run smoke` 新增「更新面板」步骤（只验证 IPC 与状态机，不联网）；发布步骤与本地测试源见 `docs/发布与更新.md`。
-- 安装包：`CoCraft-Setup-0.3.0.exe` / `CoCraft-0.3.0-portable.exe`，`latest.yml` 随包产出。
+- 安装包：`CoCraft-Setup-0.3.0.exe` / `CoCraft-0.3.0-portable.exe`（0.3.0 产线），`latest.yml` 随包产出；0.3.1 起默认更新源为 GitHub Releases。
 
 ## v0.2.0 更新
 
@@ -73,7 +81,7 @@
 
 ## 安装与运行
 
-1. 运行 `release/CoCraft-Setup-0.3.0.exe`（NSIS 安装，可选目录、建快捷方式），或直接双击 `release/CoCraft-0.3.0-portable.exe` 绿色运行。
+1. 运行 `release/CoCraft-Setup-0.3.1.exe`（NSIS 安装，可选目录、建快捷方式），或直接双击 `release/CoCraft-0.3.1-portable.exe` 绿色运行。
 2. 首次启动写入本地种子：39 部模组元数据 + 39 个简介剧本 + 内置示例《雾屿灯塔》+ 调查员「林默」，共 40 个可玩剧本，离线即可开团。
 
 > 安装包未签名，Windows SmartScreen 可能提示「已保护你的电脑」：点「更多信息 → 仍要运行」。介意的话可用自己的证书重签（`CSC_LINK` / `CSC_KEY_PASSWORD` 后 `npm run dist`）。
@@ -148,7 +156,7 @@ npm test             # 49 项测试（引擎 9 / 流程 5 / AI 守密人 3 / 远
 npm run smoke        # 构建 + Electron 冒烟（13 步：页面渲染/更新面板/开局/检定/换幕/回退/重载/搜索）
 COCRAFT_SMOKE_ROOM=1 npm run smoke   # 额外 8 步联机冒烟（建房→脚本玩家加入→准备→开始→行动→离线→重连）
 npm run seed         # 重新抓取 39 部模组元数据与简介（约 1 分钟）
-npm run dist         # 打包 release/CoCraft-Setup-0.3.0.exe + portable + latest.yml
+npm run dist         # 打包 release/CoCraft-Setup-0.3.1.exe + portable + latest.yml
 ```
 
 - 终端若带 `ELECTRON_RUN_AS_NODE=1`（部分 IDE 自带终端），启动前 `env -u ELECTRON_RUN_AS_NODE`，否则 Electron 会以纯 Node 运行。

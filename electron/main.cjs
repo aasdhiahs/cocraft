@@ -1034,8 +1034,11 @@ async function runSmoke(win) {
   const js = (code) => win.webContents.executeJavaScript(code, true);
   const shot = async (name) => {
     try {
-      // 触发一次合成器重绘，避免后台窗口截到上一帧
-      await win.webContents.executeJavaScript("(function(){ const el = document.body; const old = el.style.filter; el.style.filter = 'brightness(0.998)'; return new Promise((r) => setTimeout(() => { el.style.filter = old; requestAnimationFrame(() => requestAnimationFrame(() => r(true))); }, 200)); })()", true);
+      // 触发一次合成器重绘，避免后台窗口截到上一帧；rAF 在后台可能被节流，必须加超时兜底防止冒烟卡死
+      await Promise.race([
+        win.webContents.executeJavaScript("(function(){ const el = document.body; const old = el.style.filter; el.style.filter = 'brightness(0.998)'; return new Promise((resolve) => { let done = false; const finish = () => { if (done) return; done = true; el.style.filter = old; resolve(true); }; setTimeout(() => { try { requestAnimationFrame(() => requestAnimationFrame(finish)); } catch (_) { finish(); } setTimeout(finish, 150); }, 180); }); })()", true),
+        new Promise((r) => setTimeout(r, 700)),
+      ]);
     } catch (_) { /* ignore */ }
     await new Promise((r) => setTimeout(r, 120));
     const img = await win.webContents.capturePage();

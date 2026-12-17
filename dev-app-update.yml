@@ -1,0 +1,3 @@
+provider: generic
+url: https://updates.example.invalid/cocraft/
+updaterCacheDirName: cocraft-updater

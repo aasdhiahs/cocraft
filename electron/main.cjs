@@ -1,0 +1,1286 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, session } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { WebSocketServer, WebSocket } = require('ws');
+
+const { Store } = require('./store.cjs');
+const games = require('./services/games.cjs');
+const scenarioGen = require('./services/scenario-gen.cjs');
+const modulesSvc = require('./services/modules.cjs');
+const llm = require('./services/llm.cjs');
+const coc = require('./engine/coc.cjs');
+const { createUpdater } = require('./services/updater.cjs');
+const { RoomHub } = require('../shared/room-hub.cjs');
+const { RoomGame } = require('./services/room-game.cjs');
+const roomProto = require('../shared/protocol.cjs');
+
+const ROOT = path.join(__dirname, '..');
+const IS_SMOKE = process.argv.includes('--smoke');
+const ALLOW_MULTI = process.argv.includes('--multi') || process.env.COCRAFT_ALLOW_MULTI === '1';
+const argValue = (name) => {
+  const hit = process.argv.find((a) => a.startsWith(name + '='));
+  return hit ? hit.slice(name.length + 1) : '';
+};
+const DATA_DIR_ARG = argValue('--data-dir');
+
+// 本应用不需要 GPU 加速；在远程桌面 / 虚拟机 / 无显卡环境里关闭硬件加速更稳定
+app.disableHardwareAcceleration();
+if (IS_SMOKE) {
+  app.setPath('userData', path.join(os.tmpdir(), 'cocraft-smoke-profile'));
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('no-sandbox');
+}
+if (process.env.COCRAFT_NO_SANDBOX) app.commandLine.appendSwitch('no-sandbox');
+
+let store = null;
+let mainWindow = null;
+let updater = null;
+let roomHost = null;
+let refreshingModules = false;
+
+/* ------------------------------- 工具函数 ------------------------------- */
+
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const numOr = (v, d) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : d);
+const uid = (p) => `${p}_${crypto.randomBytes(4).toString('hex')}`;
+
+function dataDirPath() {
+  if (DATA_DIR_ARG) return path.resolve(DATA_DIR_ARG);
+  if (process.env.COCRAFT_DATA_DIR) return process.env.COCRAFT_DATA_DIR;
+  if (IS_SMOKE) return path.join(os.tmpdir(), 'cocraft-smoke');
+  return path.join(app.getPath('userData'), 'data');
+}
+
+/** API Key 加密：优先 Electron safeStorage（Windows DPAPI）；不可用时退化为本地编码存储 */
+function encryptKey(key) {
+  if (!key) return '';
+  try {
+    if (safeStorage.isEncryptionAvailable()) return 'enc:' + safeStorage.encryptString(key).toString('base64');
+  } catch (e) {
+    console.warn('[key] safeStorage 加密失败，退化存储:', e.message);
+  }
+  return 'b64:' + Buffer.from(key, 'utf8').toString('base64');
+}
+
+function decryptKey(enc) {
+  if (!enc) return '';
+  try {
+    if (enc.startsWith('enc:') && safeStorage.isEncryptionAvailable()) {
+      return safeStorage.decryptString(Buffer.from(enc.slice(4), 'base64'));
+    }
+    if (enc.startsWith('b64:')) return Buffer.from(enc.slice(4), 'base64').toString('utf8');
+  } catch (e) {
+    console.warn('[key] 解密失败:', e.message);
+  }
+  return '';
+}
+
+function publicSettings() {
+  const s = store.data.settings;
+  const key = decryptKey(s.apiKeyEnc);
+  return {
+    baseUrl: s.baseUrl,
+    model: s.model,
+    temperature: s.temperature,
+    narrativeScale: s.narrativeScale,
+    strictness: s.strictness,
+    useAI: !!s.useAI,
+    hasKey: !!key,
+    apiKeyMasked: key ? key.slice(0, 3) + '••••••' + key.slice(-4) : '',
+    keyStorage: s.apiKeyEnc ? (s.apiKeyEnc.startsWith('enc:') ? 'safeStorage' : 'local') : 'none',
+    relayUrl: s.relayUrl || '',
+    nickname: s.nickname || '调查员',
+  };
+}
+
+function normalizeCharacter(c) {
+  const src = c && typeof c === 'object' ? c : {};
+  const ch = {
+    id: 'char_' + crypto.randomBytes(4).toString('hex'),
+    builtin: false,
+    name: String(src.name || '无名调查员').slice(0, 30).trim() || '无名调查员',
+    age: clamp(numOr(src.age, 28), 10, 120),
+    gender: String(src.gender || '').slice(0, 10),
+    occupation: String(src.occupation || '调查员').slice(0, 30),
+    birthplace: String(src.birthplace || '').slice(0, 30),
+    STR: clamp(numOr(src.STR, 50), 5, 99),
+    DEX: clamp(numOr(src.DEX, 50), 5, 99),
+    INT: clamp(numOr(src.INT, 50), 5, 99),
+    CON: clamp(numOr(src.CON, 50), 5, 99),
+    APP: clamp(numOr(src.APP, 50), 5, 99),
+    POW: clamp(numOr(src.POW, 50), 5, 99),
+    SIZ: clamp(numOr(src.SIZ, 50), 5, 99),
+    EDU: clamp(numOr(src.EDU, 50), 5, 99),
+    luck: clamp(numOr(src.luck, 50), 0, 99),
+    mythos: clamp(numOr(src.mythos, 0), 0, 99),
+    statuses: [],
+    skills: (Array.isArray(src.skills) ? src.skills : [])
+      .filter((s) => s && String(s.name || '').trim() !== '')
+      .slice(0, 80)
+      .map((s) => ({ name: String(s.name).trim().slice(0, 30), value: clamp(numOr(s.value, 0), 0, 999) })),
+    weapons: (Array.isArray(src.weapons) ? src.weapons : []).slice(0, 12).map((w) => ({
+      name: String((w && w.name) || '').slice(0, 30), damage: String((w && w.damage) || '').slice(0, 20), note: String((w && w.note) || '').slice(0, 60),
+    })),
+    items: (Array.isArray(src.items) ? src.items : []).map((x) => String(x).slice(0, 40)).slice(0, 30),
+    background: String(src.background || '').slice(0, 2000),
+    notes: String(src.notes || '').slice(0, 2000),
+  };
+  const d = coc.derive(ch);
+  ch.hpMax = d.hpMax;
+  ch.mpMax = d.mpMax;
+  ch.hp = clamp(numOr(src.hp, d.hpMax), 0, d.hpMax);
+  ch.mp = clamp(numOr(src.mp, d.mpMax), 0, d.mpMax);
+  ch.san = clamp(numOr(src.san, ch.POW), 0, 99);
+  ch.sanMax = 99;
+  if (!ch.skills.length) ch.skills = coc.defaultSkills(ch);
+  return ch;
+}
+
+function isAllowedExternal(url) {
+  try {
+    const u = new URL(String(url));
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname.toLowerCase();
+    // 克苏鲁公社原帖 + 其模组常用的网盘下载页（微云 / 百度网盘 / 蓝奏云 / 123 云盘）
+    if (h === 'cthulhuclub.com' || h.endsWith('.cthulhuclub.com')) return true;
+    if (h === 'weiyun.com' || h.endsWith('.weiyun.com')) return true;
+    if (h === 'pan.baidu.com') return true;
+    if (/^lanzou[a-z]*\.com$/.test(h)) return true;
+    if (h === '123pan.com' || h.endsWith('.123pan.com')) return true;
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+function readTextFile(filePath) {
+  const stat = fs.statSync(filePath);
+  if (stat.size > 5 * 1024 * 1024) throw new Error('文件超过 5MB，请拆分后再导入');
+  return fs.readFileSync(filePath, 'utf8');
+}
+
+/* --------------------------------- IPC --------------------------------- */
+
+function registerIpc() {
+  /* ---- app ---- */
+  ipcMain.handle('app:info', () => ({
+    version: app.getVersion(),
+    dataDir: store.dataDir,
+    isPackaged: app.isPackaged,
+    electron: process.versions.electron,
+    platform: process.platform,
+  }));
+
+  ipcMain.handle('app:openDataDir', async () => {
+    await shell.openPath(store.dataDir);
+    return true;
+  });
+
+  ipcMain.handle('app:openExternal', async (_e, url) => {
+    if (!isAllowedExternal(url)) throw new Error('仅允许打开克苏鲁公社原帖或常见网盘下载页的 https 链接');
+    await shell.openExternal(String(url));
+    return true;
+  });
+
+  ipcMain.handle('app:backup', async () => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const r = await dialog.showSaveDialog(mainWindow, {
+      title: '导出备份',
+      defaultPath: `cocraft-backup-${stamp}.json`,
+      filters: [{ name: 'CoCraft 备份', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.copyFileSync(store.file, r.filePath);
+    return { ok: true, path: r.filePath };
+  });
+
+  /* ---- settings ---- */
+  ipcMain.handle('settings:get', () => publicSettings());
+
+  ipcMain.handle('settings:save', (_e, payload = {}) => {
+    const s = store.data.settings;
+    if (typeof payload.baseUrl === 'string') s.baseUrl = payload.baseUrl.trim().slice(0, 300);
+    if (typeof payload.model === 'string') s.model = payload.model.trim().slice(0, 120) || 'gpt-4o-mini';
+    if (payload.temperature != null) s.temperature = clamp(Number(payload.temperature) || 0, 0, 2);
+    if (['保守', '标准', '血腥'].includes(payload.narrativeScale)) s.narrativeScale = payload.narrativeScale;
+    if (['按规则书', '宽松', '剧情优先'].includes(payload.strictness)) s.strictness = payload.strictness;
+    if (typeof payload.useAI === 'boolean') s.useAI = payload.useAI;
+    if (typeof payload.apiKey === 'string' && payload.apiKey.trim()) s.apiKeyEnc = encryptKey(payload.apiKey.trim());
+    if (payload.clearKey) s.apiKeyEnc = '';
+    if (typeof payload.relayUrl === 'string') s.relayUrl = payload.relayUrl.trim().slice(0, 300);
+    if (typeof payload.nickname === 'string') s.nickname = payload.nickname.trim().slice(0, 24) || '调查员';
+    store.save();
+    return publicSettings();
+  });
+
+  ipcMain.handle('settings:test', async (_e, payload = {}) => {
+    const settings = { ...store.data.settings, ...(payload.baseUrl ? { baseUrl: payload.baseUrl } : {}), ...(payload.model ? { model: payload.model } : {}) };
+    const apiKey = payload.apiKey && String(payload.apiKey).trim() ? String(payload.apiKey).trim() : decryptKey(store.data.settings.apiKeyEnc);
+    if (!apiKey) return { ok: false, error: '请先填写 API Key' };
+    try {
+      const r = await llm.testConnection({ settings, apiKey });
+      return { ok: true, ...r };
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) };
+    }
+  });
+
+  /* ---- modules ---- */
+  ipcMain.handle('modules:list', () => store.data.modules || []);
+
+  ipcMain.handle('modules:refresh', async () => {
+    if (refreshingModules) throw new Error('正在刷新中，请稍候');
+    refreshingModules = true;
+    try {
+      const fresh = await modulesSvc.refreshModules(store.data.modules, (p) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('modules:progress', p);
+      });
+      if (Array.isArray(fresh) && fresh.length) {
+        store.data.modules = fresh;
+        store.save();
+      }
+      return { ok: true, count: fresh.length };
+    } finally {
+      refreshingModules = false;
+    }
+  });
+
+  /* 一键爬取全部模组的详情页正文（简介 / 作者的话 / 背景）与下载页链接，写入本地剧本 */
+  ipcMain.handle('modules:crawlAll', async () => {
+    if (refreshingModules) throw new Error('正在抓取中，请稍候');
+    refreshingModules = true;
+    try {
+      const mods = store.data.modules || [];
+      const progress = (p) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('modules:progress', p);
+      };
+      const results = await modulesSvc.crawlContents(mods, progress);
+      let created = 0;
+      let updated = 0;
+      for (const r of results) {
+        if (!r.content || r.content.length < 10) continue;
+        const mod = mods.find((m) => m.slug === r.slug);
+        if (!mod) continue;
+        if (r.downloadUrl) mod.downloadUrl = r.downloadUrl;
+        const fresh = scenarioGen.scenarioFromCrawl(mod, r.content, r.downloadUrl || mod.downloadUrl || '');
+        const idx = store.data.scenarios.findIndex((s) => s.source && s.source.type === 'crawl' && s.source.moduleSlug === r.slug);
+        if (idx >= 0) {
+          const old = store.data.scenarios[idx];
+          const untouched = (old.scenes || []).length === 1 && old.scenes[0].id === 's1' && (old.scenes[0].clues || []).length === 0 && !old.synopsis;
+          if (untouched) {
+            fresh.id = old.id;
+            fresh.createdAt = old.createdAt || Date.now();
+            store.data.scenarios[idx] = fresh;
+            updated += 1;
+          } else if (old.source) {
+            old.source.downloadUrl = fresh.source.downloadUrl;
+            old.source.sourceUrl = fresh.source.sourceUrl;
+            updated += 1;
+          }
+        } else {
+          store.data.scenarios.push(fresh);
+          created += 1;
+        }
+      }
+      store.save();
+      progress({ done: results.length, total: results.length, title: '完成' });
+      return { ok: true, count: created + updated, created, updated };
+    } finally {
+      refreshingModules = false;
+    }
+  });
+
+  ipcMain.handle('modules:importText', async (_e, { slug } = {}) => {
+    const mod = (store.data.modules || []).find((m) => m.slug === slug);
+    if (!mod) throw new Error('未找到该模组');
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: `导入《${mod.title}》的正文（你应有权使用该文本）`,
+      properties: ['openFile'],
+      filters: [{ name: '剧本正文（md / txt / json）', extensions: ['md', 'markdown', 'txt', 'json'] }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true };
+    const text = readTextFile(picked.filePaths[0]);
+    const sc = scenarioGen.scenarioFromText(text, {
+      title: mod.title,
+      rule: mod.rule || 'CoC 7th',
+      players: mod.players || '1 人',
+      duration: mod.duration || '未指定',
+      difficulty: mod.difficulty || '普通',
+      era: mod.era || '未指定',
+      region: mod.region || '未指定',
+      author: mod.author || '',
+      sourceUrl: mod.url || '',
+      moduleSlug: mod.slug,
+    });
+    sc.source = { type: 'import', moduleSlug: mod.slug, moduleTitle: mod.title, sourceUrl: mod.url };
+    store.data.scenarios.unshift(sc);
+    store.save();
+    return { ok: true, scenario: sc };
+  });
+
+  /* ---- scenarios ---- */
+  ipcMain.handle('scenarios:list', () => store.data.scenarios || []);
+
+  ipcMain.handle('scenarios:save', (_e, raw) => {
+    const existing = store.data.scenarios.find((s) => s.id === (raw && raw.id));
+    if (existing && existing.builtin) throw new Error('内置示例剧本不可直接修改，请先“复制为副本”');
+    const sc = scenarioGen.normalizeScenario(raw, { forceNewId: !existing });
+    if (existing) sc.createdAt = existing.createdAt || Date.now();
+    if (existing) {
+      const i = store.data.scenarios.findIndex((s) => s.id === existing.id);
+      store.data.scenarios[i] = sc;
+    } else {
+      store.data.scenarios.unshift(sc);
+    }
+    store.save();
+    return sc;
+  });
+
+  ipcMain.handle('scenarios:delete', (_e, id) => {
+    const i = store.data.scenarios.findIndex((s) => s.id === id);
+    if (i < 0) return false;
+    if (store.data.scenarios[i].builtin) throw new Error('内置示例剧本不可删除');
+    store.data.scenarios.splice(i, 1);
+    store.save();
+    return true;
+  });
+
+  ipcMain.handle('scenarios:duplicate', (_e, id) => {
+    const src = store.data.scenarios.find((s) => s.id === id);
+    if (!src) throw new Error('剧本不存在');
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = uid('scn');
+    copy.builtin = false;
+    copy.title = src.title + '（副本）';
+    copy.createdAt = Date.now();
+    copy.updatedAt = Date.now();
+    copy.source = { type: src.source && src.source.type === 'builtin' ? 'custom' : (src.source && src.source.type) || 'custom', moduleSlug: src.source && src.source.moduleSlug };
+    store.data.scenarios.unshift(copy);
+    store.save();
+    return copy;
+  });
+
+  ipcMain.handle('scenarios:generate', async (_e, { idea } = {}) => {
+    const settings = store.data.settings;
+    const apiKey = decryptKey(settings.apiKeyEnc);
+    const r = await scenarioGen.generateScenario({ idea, settings, apiKey, hasKey: !!apiKey });
+    store.data.scenarios.unshift(r.scenario);
+    store.save();
+    return r;
+  });
+
+  ipcMain.handle('scenarios:importFile', async () => {
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: '导入剧本文件（.md / .txt / .json）',
+      properties: ['openFile'],
+      filters: [{ name: '剧本文件', extensions: ['md', 'markdown', 'txt', 'json'] }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true };
+    const fp = picked.filePaths[0];
+    const text = readTextFile(fp);
+    const base = path.basename(fp).replace(/\.[^.]+$/, '');
+    const sc = scenarioGen.scenarioFromText(text, { title: base });
+    store.data.scenarios.unshift(sc);
+    store.save();
+    return { ok: true, scenario: sc };
+  });
+
+  ipcMain.handle('scenarios:export', async (_e, id) => {
+    const sc = store.data.scenarios.find((s) => s.id === id);
+    if (!sc) throw new Error('剧本不存在');
+    const r = await dialog.showSaveDialog(mainWindow, {
+      title: '导出剧本（.cocmod.json，可分享给其他玩家）',
+      defaultPath: `${sc.title.replace(/[\\/:*?"<>|]/g, '_')}.cocmod.json`,
+      filters: [{ name: 'CoCraft 剧本', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, JSON.stringify(sc, null, 2), 'utf8');
+    return { ok: true, path: r.filePath };
+  });
+
+  /* ---- characters ---- */
+  ipcMain.handle('characters:list', () => store.data.characters || []);
+
+  ipcMain.handle('characters:save', (_e, raw) => {
+    const existing = store.data.characters.find((c) => c.id === (raw && raw.id));
+    if (existing && existing.builtin) throw new Error('内置示例角色卡不可直接修改，请先“复制为副本”');
+    const ch = normalizeCharacter(raw);
+    if (existing) {
+      ch.id = existing.id;
+      ch.createdAt = existing.createdAt || Date.now();
+      const i = store.data.characters.findIndex((c) => c.id === existing.id);
+      store.data.characters[i] = ch;
+    } else {
+      ch.createdAt = Date.now();
+      store.data.characters.push(ch);
+    }
+    store.save();
+    return ch;
+  });
+
+  ipcMain.handle('characters:delete', (_e, id) => {
+    const i = store.data.characters.findIndex((c) => c.id === id);
+    if (i < 0) return false;
+    if (store.data.characters[i].builtin) throw new Error('内置示例角色卡不可删除');
+    store.data.characters.splice(i, 1);
+    store.save();
+    return true;
+  });
+
+  ipcMain.handle('characters:duplicate', (_e, id) => {
+    const src = store.data.characters.find((c) => c.id === id);
+    if (!src) throw new Error('角色卡不存在');
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = uid('char');
+    copy.builtin = false;
+    copy.name = (src.name + '（副本）').slice(0, 30);
+    delete copy.createdAt;
+    const ch = normalizeCharacter(copy);
+    ch.createdAt = Date.now();
+    store.data.characters.push(ch);
+    store.save();
+    return ch;
+  });
+
+  ipcMain.handle('characters:importFile', async () => {
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: '导入角色卡（.json）',
+      properties: ['openFile'],
+      filters: [{ name: '角色卡 JSON', extensions: ['json'] }],
+    });
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, canceled: true };
+    let data;
+    try {
+      data = JSON.parse(readTextFile(picked.filePaths[0]));
+    } catch (e) {
+      throw new Error('JSON 解析失败：' + e.message);
+    }
+    const src = data && data.character ? data.character : data;
+    if (!src || typeof src !== 'object' || !src.name) throw new Error('这不像一份 CoCraft 角色卡（缺少 name 字段）');
+    const ch = normalizeCharacter(src);
+    ch.createdAt = Date.now();
+    store.data.characters.push(ch);
+    store.save();
+    return { ok: true, character: ch };
+  });
+
+  ipcMain.handle('characters:export', async (_e, id) => {
+    const c = store.data.characters.find((x) => x.id === id);
+    if (!c) throw new Error('角色卡不存在');
+    const r = await dialog.showSaveDialog(mainWindow, {
+      title: '导出角色卡（.coc.json）',
+      defaultPath: `${(c.name || '调查员').replace(/[\\/:*?"<>|]/g, '_')}.coc.json`,
+      filters: [{ name: 'CoCraft 角色卡', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, JSON.stringify(c, null, 2), 'utf8');
+    return { ok: true, path: r.filePath };
+  });
+
+  ipcMain.handle('characters:roll', () => {
+    const attrs = coc.rollCharacteristics();
+    return { attrs, derived: coc.derive(attrs) };
+  });
+
+  /* ---- games ---- */
+  ipcMain.handle('games:list', () => games.listGames(store));
+  ipcMain.handle('games:get', (_e, id) => games.findGame(store, id));
+  ipcMain.handle('games:create', (_e, payload = {}) => games.createGame(store, { scenarioId: payload.scenarioId, characterId: payload.characterId }));
+
+  ipcMain.handle('games:act', async (_e, { gameId, text } = {}) => {
+    const settings = store.data.settings;
+    const apiKey = decryptKey(settings.apiKeyEnc);
+    return games.act(store, { gameId, text, apiKey, hasKey: !!apiKey });
+  });
+
+  ipcMain.handle('games:rewind', (_e, gameId) => games.rewind(store, gameId));
+  ipcMain.handle('games:delete', (_e, gameId) => games.deleteGame(store, gameId));
+
+  ipcMain.handle('games:exportLog', async (_e, gameId) => {
+    const session = games.findGame(store, gameId);
+    const r = await dialog.showSaveDialog(mainWindow, {
+      title: '导出跑团记录（Markdown）',
+      defaultPath: `${(session.title || '跑团记录').replace(/[\\/:*?"<>|]/g, '_')}-记录.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, games.exportMarkdown(session), 'utf8');
+    return { ok: true, path: r.filePath };
+  });
+
+  /* ---- update ---- */
+  const requireUpdater = () => {
+    if (!updater) throw new Error('更新模块尚未就绪');
+    return updater;
+  };
+  ipcMain.handle('update:getState', () => (updater ? updater.getState() : null));
+  ipcMain.handle('update:check', () => requireUpdater().check({ manual: true }));
+  ipcMain.handle('update:download', () => requireUpdater().download());
+  ipcMain.handle('update:install', () => requireUpdater().install());
+  ipcMain.handle('update:dismiss', () => requireUpdater().dismiss());
+  ipcMain.handle('update:setFeed', (_e, url) => requireUpdater().setFeed(url));
+  ipcMain.handle('update:setAutoCheck', (_e, enabled) => requireUpdater().setAutoCheck(enabled));
+  ipcMain.handle('update:openDownload', () => requireUpdater().openDownload());
+
+  /* ---- room ---- */
+  ipcMain.handle('app:getLocalAddresses', () => listLocalAddresses());
+
+  ipcMain.handle('room:hostStart', async (_e, payload = {}) => {
+    if (roomHost) stopRoomHost();
+    const options = payload && payload.options ? payload.options : {};
+    return options.useRelay ? startRelayRoom(options) : startDirectRoom(options);
+  });
+  ipcMain.handle('room:hostStop', () => stopRoomHost());
+  ipcMain.handle('room:hostStatus', () => roomHostStatus());
+  ipcMain.handle('room:getMarkdown', () => (roomHost && roomHost.game ? roomHost.game.exportMarkdown() : ''));
+
+  ipcMain.handle('room:exportMarkdown', async (_e, payload = {}) => {
+    const title = String(payload.title || '跑团记录').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+    const r = await dialog.showSaveDialog(mainWindow, {
+      title: '导出联机跑团记录（Markdown）',
+      defaultPath: `${title}-记录.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, String(payload.markdown || ''), 'utf8');
+    return { ok: true, path: r.filePath };
+  });
+
+  ipcMain.handle('settings:testRelay', async (_e, url) => {
+    const raw = relayWsUrl(url || store.data.settings.relayUrl);
+    if (!raw) return { ok: false, error: '请先填写中继服务器地址' };
+    let healthUrl = '';
+    try {
+      // 保留 ?sharecode=… 等查询参数，只把协议换成 http(s) 并指向 /healthz
+      const hu = new URL(raw.replace(/^ws/i, 'http'));
+      hu.pathname = '/healthz';
+      healthUrl = hu.href;
+    } catch (_) {
+      return { ok: false, error: '中继服务器地址格式不正确' };
+    }
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(healthUrl, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!res.ok) return { ok: false, error: '中继返回 HTTP ' + res.status };
+      const data = await res.json().catch(() => ({}));
+      return { ok: true, message: '中继可用' + (Number.isFinite(Number(data.rooms)) ? ` · 当前房间 ${data.rooms}` : '') };
+    } catch (e) {
+      return { ok: false, error: '连不上中继服务器：' + ((e && e.message) || '网络错误') };
+    }
+  });
+
+  /* ---- rules meta ---- */
+  ipcMain.handle('rules:meta', () => ({
+    skills: coc.SKILL_LIST,
+    bases: coc.SKILL_BASES,
+    characteristics: coc.CHARACTERISTICS,
+  }));
+}
+
+/* -------------------------------- 更新服务 -------------------------------- */
+
+function initUpdater() {
+  let autoUpdater = null;
+  try {
+    // 惰性加载：更新模块的异常不应影响主流程启动
+    ({ autoUpdater } = require('electron-updater'));
+  } catch (e) {
+    console.warn('[updater] electron-updater 不可用:', e.message);
+  }
+  updater = createUpdater({
+    app: { getVersion: () => app.getVersion(), isPackaged: app.isPackaged },
+    autoUpdater,
+    settings: store.data.settings,
+    env: process.env,
+    persist: () => {
+      try { store.save(); } catch (e) { console.warn('[updater] 保存更新配置失败:', e.message); }
+    },
+    openExternal: (url) => shell.openExternal(url),
+  });
+  if (autoUpdater) {
+    autoUpdater.on('checking-for-update', () => updater.onChecking());
+    autoUpdater.on('update-available', (info) => updater.onAvailable(info || {}));
+    autoUpdater.on('update-not-available', (info) => updater.onNotAvailable(info || {}));
+    autoUpdater.on('download-progress', (p) => updater.onProgress(p || {}));
+    autoUpdater.on('update-downloaded', (info) => updater.onDownloaded(info || {}));
+    autoUpdater.on('error', (err) => updater.onError(err));
+  }
+  updater.onChange((state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send('update:state', state); } catch (_) { /* ignore */ }
+    }
+  });
+}
+
+/* ------------------------------ 联机房间（房主端） ------------------------------ */
+
+function listLocalAddresses() {
+  const out = [];
+  try {
+    const ifs = os.networkInterfaces();
+    for (const name of Object.keys(ifs)) {
+      for (const ni of ifs[name] || []) {
+        if (ni && (ni.family === 'IPv4' || ni.family === 4) && !ni.internal) out.push(ni.address);
+      }
+    }
+  } catch (_) { /* ignore */ }
+  return out;
+}
+
+function buildRoomScenario(scenarioId) {
+  const sc = store.data.scenarios.find((s) => s.id === scenarioId) || store.data.scenarios.find((s) => s.builtin) || store.data.scenarios[0];
+  if (!sc) throw new Error('没有可用的剧本');
+  return JSON.parse(JSON.stringify(sc));
+}
+
+function archiveRoom(room, reason) {
+  try {
+    const rh = roomHost;
+    const markdown = rh && rh.game && rh.roomCode === room.code ? rh.game.exportMarkdown() : '';
+    if (!markdown) return;
+    const mem = (room.members || (rh && rh.members) || []).filter((m) => m && !m.isGM);
+    const now = Date.now();
+    store.data.roomArchives = Array.isArray(store.data.roomArchives) ? store.data.roomArchives : [];
+    store.data.roomArchives.unshift({
+      id: uid('archive'),
+      code: room.code,
+      title: (rh && rh.game && rh.game.scenario && rh.game.scenario.title) || '跑团记录',
+      startedAt: (rh && rh.game && rh.game.startedAt) || now,
+      endedAt: now,
+      playerCount: mem.length,
+      reason: reason || '',
+      markdown,
+    });
+    if (store.data.roomArchives.length > 20) store.data.roomArchives.length = 20;
+    store.save();
+  } catch (e) {
+    console.warn('[room] 归档失败:', e.message);
+  }
+}
+
+/** 处理房主端收到的游戏意图（直连模式来自本地 hub；中继模式来自中继转发） */
+async function handleRoomIntent(roomCode, clientId, playerId, msg, opts = {}) {
+  const rh = roomHost;
+  if (!rh || rh.roomCode !== roomCode || !rh.game || !msg) return;
+  const game = rh.game;
+  const hub = rh.hub;
+  const relay = !!rh.relay;
+  const pub = (evt) => hub.publishEvent(roomCode, evt);
+  const sync = () => hub.setGameState(roomCode, game.publicState());
+  const sendErr = (message, code = 'BAD_STATE') => {
+    const text = String(message || '操作失败').slice(0, 200);
+    if (relay) {
+      try { rh.relayWs.send(JSON.stringify({ t: 'host:error', roomCode, playerId, code, message: text })); } catch (_) { /* ignore */ }
+    } else if (clientId) {
+      hub.send(clientId, { t: 'room:error', code, message: text });
+    }
+  };
+  try {
+    if (msg.t === 'room:start') {
+      const members = hub.getMembers(roomCode);
+      const r = game.start(members);
+      for (const e of r.entries) pub(e);
+      hub.setGameState(roomCode, game.publicState());
+      pub({ type: 'suggestions', suggestions: r.suggestions || [] });
+      return;
+    }
+    if (msg.t === 'room:act') {
+      const members = hub.getMembers(roomCode);
+      const who = (members.find((m) => m.playerId === playerId) || {}).name || '';
+      pub({ type: 'gm_thinking', thinking: true, name: who });
+      let r;
+      try {
+        r = await game.handleAction(playerId, msg.text);
+      } finally {
+        pub({ type: 'gm_thinking', thinking: false });
+      }
+      for (const e of r.entries) pub(e);
+      pub({ type: 'suggestions', suggestions: r.suggestions || [] });
+      if (r.finished) pub({ type: 'finished' });
+      sync();
+      return;
+    }
+    if (msg.t === 'room:dice') {
+      const members = hub.getMembers(roomCode);
+      const who = (members.find((m) => m.playerId === playerId) || {}).name || '调查员';
+      const r = game.handleDice(playerId, msg.expr, msg.reason, who);
+      for (const e of r.entries) pub(e);
+      if (r.finished) pub({ type: 'finished' });
+      sync();
+      return;
+    }
+    if (msg.t === 'room:gmAction') {
+      const r = game.handleGmAction(playerId, msg);
+      for (const e of r.entries) pub(e);
+      pub({ type: 'suggestions', suggestions: r.suggestions || [] });
+      if (r.finished) pub({ type: 'finished' });
+      sync();
+      return;
+    }
+  } catch (e) {
+    console.warn('[room] intent failed:', msg && msg.t, e && e.message);
+    sendErr((e && e.message) || '操作失败');
+  }
+}
+
+async function startDirectRoom(options = {}) {
+  const scenario = buildRoomScenario(options.scenarioId);
+  const mode = options.mode === 'human' ? 'human' : 'ai';
+  const hostToken = roomProto.genToken(24);
+  const sockets = new Map(); // clientId -> ws
+  let hub = null;
+  let game = null;
+  const rh = { relay: false, roomCode: '', hostToken, port: 0, wss: null, hub: null, game: null, sockets, scenario, mode, startedAt: Date.now() };
+
+  hub = new RoomHub({
+    send: (clientId, m) => {
+      const ws = sockets.get(clientId);
+      if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(m)); } catch (_) { /* ignore */ } }
+    },
+    onGameIntent: (roomCode, clientId, playerId, m) => { Promise.resolve(handleRoomIntent(roomCode, clientId, playerId, m)).catch(() => {}); },
+    onRoomClosed: (room, reason) => { archiveRoom(room, reason); },
+  });
+  const room = hub.createRoom({ hostToken, mode, scenario, options: { mode, scenarioId: scenario.id }, relay: false });
+  const apiKey = decryptKey(store.data.settings.apiKeyEnc);
+  game = new RoomGame({ scenario, mode, settings: store.data.settings, apiKey, hasKey: !!apiKey });
+  rh.roomCode = room.code;
+  rh.hub = hub;
+  rh.game = game;
+
+  let lastErr = null;
+  let wss = null;
+  let port = 0;
+  for (let i = 0; i < 20; i += 1) {
+    const tryPort = 7799 + i;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      wss = await new Promise((resolve, reject) => {
+        const s = new WebSocketServer({ port: tryPort, host: '0.0.0.0', maxPayload: roomProto.LIMITS.msgBytes });
+        s.once('listening', () => resolve(s));
+        s.once('error', (e) => { try { s.close(); } catch (_) { /* ignore */ } reject(e); });
+      });
+      port = tryPort;
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (!wss) {
+    hub.closeRoom(room.code, 'START_FAILED');
+    throw new Error('无法启动联机服务（端口 7799–7818 均被占用）' + (lastErr ? '：' + lastErr.message : ''));
+  }
+  wss.on('connection', (ws, req) => {
+    const clientId = roomProto.genId('c', 5);
+    sockets.set(clientId, ws);
+    const ip = (req && req.socket && req.socket.remoteAddress) || 'local';
+    ws.on('message', (data) => {
+      let msg;
+      try { msg = JSON.parse(String(data)); } catch (_) {
+        hub.send(clientId, { t: 'room:error', code: 'BAD_MESSAGE', message: roomProto.errText('BAD_MESSAGE') });
+        return;
+      }
+      try { hub.handleClient(clientId, msg, { ip }); } catch (e) { console.warn('[room] handle error:', e && e.message); }
+    });
+    ws.on('close', () => { sockets.delete(clientId); try { hub.disconnect(clientId); } catch (_) { /* ignore */ } });
+    ws.on('error', () => { /* ignore */ });
+  });
+
+  rh.port = port;
+  rh.wss = wss;
+  roomHost = rh;
+  const ips = listLocalAddresses();
+  return {
+    ok: true,
+    relay: false,
+    roomCode: room.code,
+    hostToken,
+    port,
+    localUrl: `ws://127.0.0.1:${port}`,
+    addresses: (ips.length ? ips : ['127.0.0.1']).map((ip) => `${ip}:${port}`),
+    members: [],
+  };
+}
+
+function relayWsUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^wss?:\/\//i.test(s)) return s;
+  if (/^https:\/\//i.test(s)) return s.replace(/^https/i, 'wss');
+  if (/^http:\/\//i.test(s)) return s.replace(/^http/i, 'ws');
+  return 'ws://' + s.replace(/^\/+/, '');
+}
+
+async function startRelayRoom(options = {}) {
+  const relayRaw = String(store.data.settings.relayUrl || '').trim();
+  if (!relayRaw) throw new Error('请先在设置页填写中继服务器地址');
+  const url = relayWsUrl(relayRaw);
+  const ws = new WebSocket(url, { handshakeTimeout: 8000, maxPayload: roomProto.LIMITS.msgBytes });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => { try { ws.terminate(); } catch (_) { /* ignore */ } reject(new Error('连接中继服务器超时')); }, 8000);
+    ws.once('open', () => { clearTimeout(t); resolve(); });
+    ws.once('error', (e) => { clearTimeout(t); reject(new Error('连不上中继服务器：' + ((e && e.message) || '网络错误'))); });
+  });
+  const scenario = buildRoomScenario(options.scenarioId);
+  const mode = options.mode === 'human' ? 'human' : 'ai';
+  const hostToken = roomProto.genToken(24);
+  const created = await new Promise((resolve, reject) => {
+    const t = setTimeout(() => { reject(new Error('中继服务器没有响应')); }, 8000);
+    const onMsg = (data) => {
+      let m;
+      try { m = JSON.parse(String(data)); } catch (_) { return; }
+      if (m.t === 'relay:hostCreated') { clearTimeout(t); ws.off('message', onMsg); resolve(m); }
+      else if (m.t === 'room:error') { clearTimeout(t); ws.off('message', onMsg); reject(new Error(m.message || '创建房间失败')); }
+    };
+    ws.on('message', onMsg);
+    ws.send(JSON.stringify({ t: 'relay:hostCreate', hostToken, mode, scenario, options: { mode, scenarioId: scenario.id } }));
+  });
+  const roomCode = created.roomCode;
+  const apiKey = decryptKey(store.data.settings.apiKeyEnc);
+  const game = new RoomGame({ scenario, mode, settings: store.data.settings, apiKey, hasKey: !!apiKey });
+  const rh = { relay: true, relayWs: ws, roomCode, hostToken, game, hub: null, members: [], startedAt: Date.now(), scenario, mode };
+  // 中继模式：hub 适配层，通过网络把事件/状态交给中继广播
+  rh.hub = {
+    publishEvent: (code, evt) => { try { ws.send(JSON.stringify({ t: 'host:event', roomCode: code, event: evt })); } catch (_) { /* ignore */ } },
+    setGameState: (code, state) => { try { ws.send(JSON.stringify({ t: 'host:state', roomCode: code, state })); } catch (_) { /* ignore */ } },
+    getMembers: () => rh.members,
+    send: () => {},
+  };
+  roomHost = rh;
+  ws.on('message', (data) => {
+    let m;
+    try { m = JSON.parse(String(data)); } catch (_) { return; }
+    if (!m || !m.t) return;
+    if (m.t === 'host:intent') {
+      if (Array.isArray(m.members)) rh.members = m.members;
+      Promise.resolve(handleRoomIntent(roomCode, null, m.playerId, m.msg, { relay: true })).catch(() => {});
+    } else if (m.t === 'host:presence') {
+      if (Array.isArray(m.members)) rh.members = m.members;
+    } else if (m.t === 'room:closed') {
+      if (roomHost === rh) {
+        archiveRoom({ code: roomCode, members: rh.members }, m.reason || 'CLOSED');
+        roomHost = null;
+        try { ws.close(); } catch (_) { /* ignore */ }
+      }
+    }
+  });
+  ws.on('close', () => {
+    if (roomHost === rh) {
+      archiveRoom({ code: roomCode, members: rh.members }, 'RELAY_LOST');
+      roomHost = null;
+    }
+  });
+  ws.on('error', () => { /* ignore */ });
+  return {
+    ok: true,
+    relay: true,
+    relayUrl: relayRaw,
+    roomCode,
+    hostToken,
+    port: 0,
+    localUrl: relayRaw,
+    addresses: [relayRaw],
+    invite: relayRaw,
+  };
+}
+
+function stopRoomHost() {
+  const rh = roomHost;
+  if (!rh) return { ok: true };
+  try {
+    if (rh.relay) {
+      archiveRoom({ code: rh.roomCode, members: rh.members }, 'HOST_CLOSED');
+      roomHost = null;
+      try { rh.relayWs.send(JSON.stringify({ t: 'host:close', roomCode: rh.roomCode })); } catch (_) { /* ignore */ }
+      try { rh.relayWs.close(); } catch (_) { /* ignore */ }
+    } else {
+      // 先关闭房间（触发归档，此时 roomHost 仍指向 rh），再清理引用
+      if (rh.hub) rh.hub.closeRoom(rh.roomCode, 'HOST_CLOSED');
+    }
+  } catch (e) {
+    console.warn('[room] stop failed:', e.message);
+  }
+  roomHost = null;
+  try {
+    if (rh.wss) { try { rh.wss.close(); } catch (_) { /* ignore */ } }
+    if (rh.sockets) {
+      for (const ws of rh.sockets.values()) { try { ws.terminate(); } catch (_) { /* ignore */ } }
+      rh.sockets.clear();
+    }
+  } catch (_) { /* ignore */ }
+  return { ok: true };
+}
+
+function roomHostStatus() {
+  const rh = roomHost;
+  if (!rh) return { hosting: false };
+  return {
+    hosting: true,
+    relay: !!rh.relay,
+    roomCode: rh.roomCode,
+    port: rh.port || 0,
+    relayUrl: rh.relay ? store.data.settings.relayUrl : '',
+    localUrl: rh.relay ? relayWsUrl(store.data.settings.relayUrl) : `ws://127.0.0.1:${rh.port}`,
+    addresses: rh.relay ? [String(store.data.settings.relayUrl || '')] : (listLocalAddresses().length ? listLocalAddresses() : ['127.0.0.1']).map((ip) => `${ip}:${rh.port}`),
+  };
+}
+
+/* -------------------------------- 窗口 -------------------------------- */
+
+function createWindow() {
+  const iconPath = path.join(ROOT, 'build', 'icon.ico');
+  const ui = (store.data.ui = store.data.ui || {});
+  const bounds = ui.bounds && ui.bounds.width >= 1100 ? ui.bounds : { width: 1400, height: 900 };
+  mainWindow = new BrowserWindow({
+    width: bounds.width,
+    height: bounds.height,
+    x: bounds.x,
+    y: bounds.y,
+    minWidth: 1100,
+    minHeight: 700,
+    backgroundColor: '#0b0f12',
+    title: 'CoCraft',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false,
+    },
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    // 启动静默检查：首屏后延迟 5 秒，不阻塞启动；失败静默；冒烟模式下不触发
+    if (!IS_SMOKE) {
+      const timer = setTimeout(() => {
+        if (!updater) return;
+        updater.check({ manual: false }).catch(() => { /* 静默失败 */ });
+      }, 5000);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+    }
+  });
+
+  mainWindow.on('close', () => {
+    if (IS_SMOKE || !mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      const b = mainWindow.getBounds();
+      store.data.ui = { bounds: { x: b.x, y: b.y, width: b.width, height: b.height } };
+      store.save();
+    } catch (_) { /* ignore */ }
+  });
+
+  // 开发/测试辅助：F12 开合 DevTools
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') {
+      mainWindow.webContents.toggleDevTools();
+      event.preventDefault();
+    }
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    mainWindow.loadURL(devUrl);
+  } else {
+    mainWindow.loadFile(path.join(ROOT, 'dist', 'index.html'));
+  }
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternal(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    const cur = mainWindow.webContents.getURL();
+    if (devUrl && url.startsWith(devUrl)) return;
+    if (url !== cur) {
+      e.preventDefault();
+      if (isAllowedExternal(url)) shell.openExternal(url);
+    }
+  });
+
+  if (IS_SMOKE) {
+    mainWindow.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+      console.log(`[renderer:${level}] ${message} (${sourceId}:${line})`);
+    });
+  }
+}
+
+/* ------------------------------ 冒烟自检 ------------------------------ */
+
+async function runSmoke(win) {
+  // 开发态写到项目 smoke/；打包后 asar 内不可写，改写到系统临时目录
+  const outDir = app.isPackaged ? path.join(os.tmpdir(), 'cocraft-smoke-out') : path.join(ROOT, 'smoke');
+  fs.mkdirSync(outDir, { recursive: true });
+  console.log('[smoke] outDir =', outDir);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const js = (code) => win.webContents.executeJavaScript(code, true);
+  const shot = async (name) => {
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(outDir, name + '.png'), img.toPNG());
+  };
+  const nav = (page, param = '') => js(`window.__cocraftNav && window.__cocraftNav(${JSON.stringify(page)}, ${JSON.stringify(param)})`);
+  const results = { steps: [] };
+  const step = async (name, fn) => {
+    try {
+      const r = await fn();
+      results.steps.push({ name, ok: true, info: r === undefined ? '' : r });
+    } catch (e) {
+      results.steps.push({ name, ok: false, error: e && e.message });
+      console.error('[smoke] step failed:', name, e);
+    }
+  };
+
+  await wait(1800);
+  await step('home', async () => { await shot('01-home'); return await js(`document.querySelector('.brand-name') ? document.querySelector('.brand-name').innerText : 'missing';`); });
+  await step('library', async () => { await nav('library'); await wait(1000); await shot('02-library'); return await js(`document.querySelectorAll('.mod-card').length`); });
+  await step('characters', async () => { await nav('characters'); await wait(700); await shot('03-characters'); return await js(`document.querySelectorAll('.char-card').length`); });
+  await step('workshop', async () => { await nav('workshop'); await wait(700); await shot('04-workshop'); return await js(`document.querySelectorAll('.ws-item').length`); });
+  await step('settings', async () => { await nav('settings'); await wait(600); await shot('05-settings'); return 'ok'; });
+  await step('settings-update', async () => {
+    // 只验证状态机与 IPC 边界，不触发真实下载/安装（冒烟不联网）
+    await nav('settings');
+    await wait(500);
+    const state = await js(`window.api.invoke('update:getState')`);
+    await js(`(function(){ const el = document.querySelector('.update-panel'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); window.scrollTo(0, document.body.scrollHeight); return true; })()`);
+    await wait(500);
+    await shot('12-update-panel');
+    let badFeedRejected = false;
+    try {
+      await js(`window.api.invoke('update:setFeed', 'http://example.com/updates').then(() => false, () => true)`).then((v) => { badFeedRejected = v === true; });
+    } catch (_) { badFeedRejected = true; }
+    let installRejected = false;
+    try {
+      await js(`window.api.invoke('update:install').then(() => false, () => true)`).then((v) => { installRejected = v === true; });
+    } catch (_) { installRejected = true; }
+    return {
+      currentVersion: state && state.currentVersion,
+      status: state && state.status,
+      portable: state && state.portable,
+      canInstall: state && state.canInstall,
+      badFeedRejected,
+      installRejected,
+    };
+  });
+
+  let gameId = '';
+  await step('create-game', async () => {
+    const g = games.createGame(store, { scenarioId: store.data.scenarios[0].id, characterId: store.data.characters[0].id });
+    gameId = g.id;
+    return { gameId, logLen: g.log.length };
+  });
+  await step('play-start', async () => {
+    await nav('play', gameId);
+    await wait(1000);
+    await shot('06-play-start');
+    return await js(`document.querySelectorAll('.entry').length`);
+  });
+  await step('act-ipc', async () => {
+    const res = await js(`window.api.invoke('games:act', { gameId: ${JSON.stringify(gameId)}, text: '用【侦查】查看码头的木桩' })`);
+    await js(`window.__cocraftRefreshPlay && window.__cocraftRefreshPlay()`);
+    await wait(900);
+    await shot('07-play-after-check');
+    return { turn: res.turn, clues: res.cluesFound.length, lastTwo: res.log.slice(-2).map((e) => e.type + ':' + String(e.text).slice(0, 42)) };
+  });
+  await step('advance', async () => {
+    await js(`window.api.invoke('games:act', { gameId: ${JSON.stringify(gameId)}, text: '坚持离开，前往下一幕' })`);
+    await js(`window.__cocraftRefreshPlay && window.__cocraftRefreshPlay()`);
+    await wait(900);
+    await shot('08-play-scene2');
+    const g = games.findGame(store, gameId);
+    return { sceneIndex: g.sceneIndex, logLen: g.log.length };
+  });
+  await step('rewind', async () => {
+    const r = games.rewind(store, gameId);
+    return { ok: r.ok, sceneIndex: r.session.sceneIndex, turn: r.session.turn, logLen: r.session.log.length };
+  });
+  await step('relaunch-play', async () => {
+    await nav('play', gameId);
+    await wait(900);
+    await shot('09-play-after-rewind');
+    return 'ok';
+  });
+  await step('library-filter', async () => {
+    await nav('library');
+    await wait(800);
+    const n = await js(`(function(){ const el=document.querySelector('.filter-search'); if(!el) return -1; const setter=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set; setter.call(el,'灯塔'); el.dispatchEvent(new Event('input',{bubbles:true})); return new Promise(r=>setTimeout(()=>r(document.querySelectorAll('.mod-card').length),500)); })()`);
+    await shot('10-library-search');
+    return n;
+  });
+  if (process.env.COCRAFT_SMOKE_CRAWL) {
+    await step('crawl-all', async () => {
+      await nav('library');
+      await wait(800);
+      const r = await js(`window.api.invoke('modules:crawlAll')`);
+      await wait(800);
+      await shot('11-library-after-crawl');
+      return r;
+    });
+  }
+
+  if (process.env.COCRAFT_SMOKE_ROOM) {
+    const guest = { ws: null, queue: [] };
+    const gSend = (m) => { if (guest.ws && guest.ws.readyState === 1) guest.ws.send(JSON.stringify(m)); };
+    const gWait = (pred, ms = 8000, label = '') => new Promise((resolve, reject) => {
+      const t = setTimeout(() => { clearInterval(iv); reject(new Error('guest wait timeout: ' + label)); }, ms);
+      const tryGet = () => {
+        const i = guest.queue.findIndex(pred);
+        if (i < 0) return null;
+        const m = guest.queue[i];
+        guest.queue.splice(i, 1);
+        return m;
+      };
+      const hit = tryGet();
+      if (hit) { clearTimeout(t); resolve(hit); return; }
+      const iv = setInterval(() => {
+        const m = tryGet();
+        if (m) { clearInterval(iv); clearTimeout(t); resolve(m); }
+      }, 40);
+    });
+    const gConnect = () => new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${roomHost.port}`);
+      guest.ws = ws;
+      ws.on('message', (data) => { try { guest.queue.push(JSON.parse(String(data))); } catch (_) { /* ignore */ } });
+      ws.once('open', () => resolve());
+      ws.once('error', reject);
+    });
+    let guestJoin = null;
+    const clickText = (re, scope) => js(`(function(){ const root = ${scope ? `document.querySelector(${JSON.stringify(scope)})` : 'document'}; if (!root) return false; const b = [...root.querySelectorAll('button')].find((x) => ${re}.test(x.textContent || '') && !x.disabled); if (b) { b.click(); return true; } return false; })()`);
+
+    await step('room-page', async () => {
+      await nav('multi');
+      await wait(900);
+      await shot('13-multi-page');
+      return await js(`!!document.querySelector('.multi-panel') && [...document.querySelectorAll('.multi-panel button')].some((b) => /创建联机房间/.test(b.textContent || ''))`);
+    });
+    await step('room-create', async () => {
+      const clicked = await clickText('/创建联机房间/');
+      if (!clicked) throw new Error('create button not found');
+      for (let i = 0; i < 40; i += 1) { if (roomHost && roomHost.roomCode) break; await wait(150); }
+      if (!roomHost) throw new Error('room host not started');
+      await js(`(function(){ const el = document.querySelector('.room-code'); return el ? el.textContent : ''; })()`);
+      await wait(900);
+      await shot('14-room-lobby');
+      const domCode = await js(`(function(){ const el = document.querySelector('.room-code'); return el ? el.textContent.trim() : ''; })()`);
+      return { roomCode: roomHost.roomCode, port: roomHost.port, domCode, isHostJoined: !!(roomHost.hub && roomHost.hub.getRoom(roomHost.roomCode) && roomHost.hub.getRoom(roomHost.roomCode).members.some((m) => m.isHost)) };
+    });
+    await step('room-guest-join', async () => {
+      await gConnect();
+      const code = roomHost.roomCode;
+      gSend({ t: 'room:join', code, name: '脚本玩家', character: store.data.characters[0] });
+      const joined = await gWait((m) => m.t === 'room:joined', 8000, 'guest joined');
+      guestJoin = joined.you;
+      gSend({ t: 'room:ready', ready: true });
+      await wait(300);
+      for (let i = 0; i < 30; i += 1) {
+        const ok = await js(`document.body.innerText.includes('脚本玩家')`);
+        if (ok) break;
+        await wait(150);
+      }
+      return { playerId: joined.you.playerId, members: joined.state.members.length, domSeen: await js(`document.body.innerText.includes('脚本玩家')`) };
+    });
+    await step('room-host-ready', async () => {
+      const clicked = await js(`(function(){ const rows = [...document.querySelectorAll('.member-row')]; const row = rows.find((r) => /你/.test(r.textContent || '')); if (!row) return false; const b = [...row.querySelectorAll('button')].find((x) => /^准备$/.test((x.textContent || '').trim())); if (b) { b.click(); return true; } return false; })()`);
+      await gWait((m) => m.t === 'room:state' && m.state.members.length === 2 && m.state.members.every((x) => x.ready), 6000, 'all ready');
+      await wait(300);
+      return { clicked, allReady: true };
+    });
+    await step('room-start', async () => {
+      const clicked = await clickText('/开始游戏/');
+      const started = await gWait((m) => m.t === 'room:state' && m.state.phase === 'playing' && m.state.log.length > 0, 10000, 'started');
+      await wait(900);
+      return { clicked, phase: started.state.phase, logLen: started.state.log.length };
+    });
+    await step('room-guest-act', async () => {
+      gSend({ t: 'room:act', text: '用【侦查】查看码头的木桩' });
+      const st = await gWait((m) => m.t === 'room:state' && m.state.turn === 1, 15000, 'turn 1');
+      await wait(900);
+      await shot('15-room-play');
+      const evTypes = guest.queue.filter((m) => m.t === 'room:event').length;
+      return { turn: st.state.turn, logLen: st.state.log.length, clues: st.state.cluesFound.length, hasCheck: st.state.log.some((e) => e.type === 'check'), moreEvents: evTypes };
+    });
+    await step('room-reconnect', async () => {
+      const beforeSeq = roomHost.hub.getRoom(roomHost.roomCode).seq;
+      const pid = guestJoin.playerId;
+      const rt = guestJoin.resumeToken;
+      guest.ws.close();
+      await wait(600);
+      await shot('16-room-offline');
+      await gConnect();
+      gSend({ t: 'room:join', code: roomHost.roomCode, name: '脚本玩家', playerId: pid, resumeToken: rt, lastSeq: beforeSeq });
+      const joined = await gWait((m) => m.t === 'room:joined', 8000, 'rejoined');
+      await wait(700);
+      await shot('17-room-reconnected');
+      return { replayed: joined.events.length, sameSeat: joined.you.playerId === pid, online: joined.state.members.find((m) => m.playerId === pid).online, members: joined.state.members.length };
+    });
+    await step('room-close', async () => {
+      stopRoomHost();
+      await wait(400);
+      try { if (guest.ws) guest.ws.close(); } catch (_) { /* ignore */ }
+      return { hosting: !!roomHost };
+    });
+  }
+
+  results.ok = results.steps.every((s) => s.ok);
+  fs.writeFileSync(path.join(outDir, 'result.json'), JSON.stringify(results, null, 2));
+  console.log('[smoke] result:', JSON.stringify(results, null, 2));
+}
+
+/* --------------------------------- 启动 --------------------------------- */
+
+async function start() {
+  Menu.setApplicationMenu(null);
+  app.setAppUserModelId('com.cocraft.desktop');
+
+  const dir = dataDirPath();
+  if (IS_SMOKE) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+  }
+  store = new Store(dir);
+  store.load();
+
+  // 站点封面有防盗链：为发往 cthulhuclub.com 的图片请求补上 Referer（仅图片，不带任何用户数据）
+  try {
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.cthulhuclub.com/*'] }, (details, cb) => {
+      details.requestHeaders['Referer'] = 'https://www.cthulhuclub.com/';
+      cb({ requestHeaders: details.requestHeaders });
+    });
+  } catch (e) {
+    console.warn('[webRequest] 注册失败:', e.message);
+  }
+
+  initUpdater();
+  registerIpc();
+  createWindow();
+
+  if (IS_SMOKE) {
+    mainWindow.webContents.once('did-finish-load', () => {
+      runSmoke(mainWindow).then(() => app.quit()).catch((e) => { console.error('[smoke] fatal', e); app.quit(); });
+    });
+  }
+}
+
+if (!IS_SMOKE && !ALLOW_MULTI && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+  app.on('before-quit', () => {
+    if (roomHost) { try { stopRoomHost(); } catch (_) { /* ignore */ } }
+  });
+  app.whenReady().then(start);
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

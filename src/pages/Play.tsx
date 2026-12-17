@@ -1,0 +1,246 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { call, errMsg, type Nav } from '../api';
+import { Icon } from '../components/Icon';
+import EntryView from '../components/play/EntryView';
+import CharacterPanel from '../components/play/CharacterPanel';
+import ClueBoard from '../components/play/ClueBoard';
+
+export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
+  const [session, setSession] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [toast, setToast] = useState('');
+  const [typing, setTyping] = useState<{ id: string; full: string; shown: number } | null>(null);
+  const streamRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // 初次加载（gameId 为空时自动打开最近一局）
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      setLoading(true); setLoadErr(''); setSession(null); setTyping(null);
+      try {
+        let id = gameId;
+        if (!id) {
+          const list = await call('games:list');
+          id = list && list[0] ? list[0].id : '';
+        }
+        if (!id) { setLoading(false); return; }
+        const s = await call('games:get', id);
+        if (!alive) return;
+        setSession(s);
+        window.__cocraftRefreshPlay = () => { call('games:get', id).then((x) => { if (alive) setSession(x); }).catch(() => {}); };
+      } catch (e) {
+        if (alive) setLoadErr(errMsg(e));
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [gameId]);
+
+  // 打字机效果
+  useEffect(() => {
+    if (!typing) return;
+    if (typing.shown >= typing.full.length) {
+      const t = setTimeout(() => setTyping(null), 350);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => {
+      setTyping((prev) => (prev ? { ...prev, shown: Math.min(prev.full.length, prev.shown + 4) } : prev));
+    }, 18);
+    return () => clearTimeout(t);
+  }, [typing]);
+
+  // 自动滚动到底部
+  useEffect(() => {
+    const el = streamRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [session && session.log ? session.log.length : 0, typing && typing.shown, busy]);
+
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t); }, [toast]);
+
+  const clueMap = useMemo(() => {
+    const m: Record<string, any> = {};
+    (session?.scenario?.scenes || []).forEach((s: any) => (s.clues || []).forEach((c: any) => { m[c.id] = { ...c, sceneName: s.name }; }));
+    return m;
+  }, [session?.scenario]);
+
+  const totalClues = Object.keys(clueMap).length;
+  const found: string[] = session?.cluesFound || [];
+  const scene = session?.scenario?.scenes?.[session.sceneIndex] || null;
+  const sceneClues = scene?.clues || [];
+  const sceneFound = sceneClues.filter((c: any) => found.includes(c.id)).length;
+
+  if (loading) {
+    return <div className="play play-center-msg"><div className="empty-state"><div className="empty-title">正在翻开剧本…</div></div></div>;
+  }
+  if (loadErr) {
+    return (
+      <div className="play play-center-msg">
+        <div className="empty-state">
+          <div className="empty-title">打不开这一局</div>
+          <div className="empty-desc">{loadErr}</div>
+          <button className="btn" onClick={() => nav('home')}>回到首页</button>
+        </div>
+      </div>
+    );
+  }
+  if (!session) {
+    return (
+      <div className="play play-center-msg">
+        <div className="empty-state">
+          <div className="empty-title">还没有进行中的团</div>
+          <div className="empty-desc">回到首页选一个剧本和调查员，马上就能开局。</div>
+          <button className="btn primary" onClick={() => nav('home')}><Icon name="play" /> 回首页开局</button>
+        </div>
+      </div>
+    );
+  }
+
+  const ch = session.character;
+  const checks = (session.log || []).filter((e: any) => e.type === 'check');
+  const suggestions: string[] = session.finished ? [] : (session.suggestions || []);
+
+  const send = async (raw?: string) => {
+    const text = (raw != null ? raw : input).trim();
+    if (!text || busy || !session || session.finished) return;
+    setBusy(true); setErr(''); setTyping(null);
+    const prevLen = session.log.length;
+    setSession((prev: any) => (prev ? { ...prev, log: [...prev.log, { id: 'tmp_' + Date.now(), t: Date.now(), type: 'player', text }] } : prev));
+    setInput('');
+    try {
+      const s = await call('games:act', { gameId: session.id, text });
+      const added: any[] = (s.log || []).slice(prevLen);
+      const gm = [...added].reverse().find((e: any) => e.type === 'gm');
+      if (gm && !gm.meta?.ending && String(gm.text).length > 20) setTyping({ id: gm.id, full: gm.text, shown: 0 });
+      setSession(s);
+    } catch (e) {
+      setErr(errMsg(e));
+      setInput(text);
+      try { const s2 = await call('games:get', session.id); setSession(s2); } catch (_) { /* ignore */ }
+    } finally {
+      setBusy(false);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
+  const rewind = async () => {
+    if (!session || busy) return;
+    if (!session.snapshots || session.snapshots.length === 0) { setErr('已经是本局最初的状态，无法继续回退'); return; }
+    if (!window.confirm('回退到上一次行动之前？这之后发生的对话、检定与线索都会被丢弃。')) return;
+    try {
+      const r = await call('games:rewind', session.id);
+      if (r && r.session) { setSession(r.session); setTyping(null); setToast(r.message || '已回退'); setErr(''); }
+    } catch (e) { setErr(errMsg(e)); }
+  };
+
+  const exportLog = async () => {
+    try {
+      const r = await call('games:exportLog', session.id);
+      if (r && r.ok) setToast('记录已导出：' + r.path);
+    } catch (e) { setErr(errMsg(e)); }
+  };
+
+  const useChip = (s: string) => {
+    if (busy) return;
+    setInput(s);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  return (
+    <div className="play">
+      <header className="play-top">
+        <button className="btn ghost" onClick={() => nav('home')}><Icon name="back" /> 返回</button>
+        <div className="play-title">
+          <div className="play-scn">{session.title}</div>
+          <div className="play-sub">
+            {scene ? scene.name : '—'} · 第 {session.turn} 回合 · 线索 {found.length}/{totalClues} · {session.finished ? '已结束' : '进行中'}
+          </div>
+        </div>
+        <div className="play-actions">
+          <button className="btn ghost" onClick={rewind} disabled={busy || !(session.snapshots || []).length} title="回退到上一次行动之前">
+            <Icon name="rewind" /> 回溯上一轮
+          </button>
+          <button className="btn ghost" onClick={exportLog}><Icon name="save" /> 导出记录</button>
+        </div>
+      </header>
+
+      <div className="play-body">
+        {/* 左：角色卡 */}
+        <CharacterPanel ch={ch} />
+
+        {/* 中：叙事流 */}
+        <section className="play-center">
+          <div className="stream" ref={streamRef}>
+            {(session.log || []).map((e: any) => <EntryView key={e.id} e={e} typing={typing} />)}
+            {busy && (
+              <div className="entry entry-gm thinking">
+                <span className="dots">守密人正在思索<span className="dot1">.</span><span className="dot2">.</span><span className="dot3">.</span></span>
+              </div>
+            )}
+          </div>
+
+          {err && <div className="play-error" onClick={() => setErr('')}>{err}</div>}
+
+          {session.finished ? (
+            <div className="ended-bar">
+              <span>本局已结束。</span>
+              <button className="btn primary" onClick={() => nav('home')}><Icon name="play" /> 再开一局</button>
+              <button className="btn ghost" onClick={() => nav('workshop')}><Icon name="quill" /> 查看剧本</button>
+            </div>
+          ) : (
+            <div className="composer">
+              {suggestions.length > 0 && (
+                <div className="chips">
+                  {suggestions.map((s, i) => (
+                    <button key={i} className="chip" disabled={busy} onClick={() => useChip(s)} title="点击填入输入框，可再修改">
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="composer-row">
+                <textarea
+                  ref={inputRef}
+                  className="input composer-input"
+                  rows={2}
+                  value={input}
+                  disabled={busy}
+                  placeholder="描述你的行动，Enter 发送…"
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
+                />
+                <button className="btn primary send-btn" onClick={() => send()} disabled={busy || !input.trim()}>
+                  <Icon name="send" /> 行动
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 右：线索板 */}
+        <ClueBoard
+          clueMap={clueMap}
+          found={found}
+          handouts={session.handouts || []}
+          npcs={session.scenario?.npcs || []}
+          checks={checks}
+          sceneFound={sceneFound}
+          sceneCluesTotal={sceneClues.length}
+          totalClues={totalClues}
+        />
+      </div>
+
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

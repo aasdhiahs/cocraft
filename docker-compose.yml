@@ -1,0 +1,10 @@
+services:
+  relay:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "8799:8799"
+    restart: unless-stopped
+    environment:
+      - PORT=8799

@@ -1,0 +1,32 @@
+{
+  "mode": "tampered",
+  "feed": "http://127.0.0.1:9001",
+  "states": [
+    "available",
+    "error"
+  ],
+  "ok": true,
+  "initial": {
+    "status": "idle",
+    "currentVersion": "0.3.0",
+    "feedUrl": "http://127.0.0.1:9001/",
+    "feedSource": "env",
+    "portable": false
+  },
+  "checked": {
+    "status": "available",
+    "latestVersion": "0.3.1",
+    "releaseNotes": "",
+    "error": "",
+    "feedSource": "env"
+  },
+  "progressPercents": [],
+  "downloaded": {
+    "status": "error",
+    "percent": 0,
+    "latestVersion": "0.3.1",
+    "canInstall": false,
+    "error": "更新包校验未通过，已取消本次更新",
+    "errorKind": "download"
+  }
+}

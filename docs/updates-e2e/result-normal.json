@@ -1,0 +1,32 @@
+{
+  "mode": "normal",
+  "feed": "http://127.0.0.1:9000",
+  "states": [
+    "available",
+    "downloaded"
+  ],
+  "ok": true,
+  "initial": {
+    "status": "idle",
+    "currentVersion": "0.3.0",
+    "feedUrl": "http://127.0.0.1:9000/",
+    "feedSource": "env",
+    "portable": false
+  },
+  "checked": {
+    "status": "available",
+    "latestVersion": "0.3.1",
+    "releaseNotes": "",
+    "error": "",
+    "feedSource": "env"
+  },
+  "progressPercents": [],
+  "downloaded": {
+    "status": "downloaded",
+    "percent": 100,
+    "latestVersion": "0.3.1",
+    "canInstall": true,
+    "error": "",
+    "errorKind": ""
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "mode": "portable",
+  "feed": "http://127.0.0.1:9000",
+  "states": [
+    "available"
+  ],
+  "ok": true,
+  "initial": {
+    "status": "idle",
+    "currentVersion": "0.3.0",
+    "feedUrl": "http://127.0.0.1:9000/",
+    "feedSource": "env",
+    "portable": true
+  },
+  "checked": {
+    "status": "available",
+    "latestVersion": "0.3.1",
+    "releaseNotes": "",
+    "error": "",
+    "feedSource": "env",
+    "portable": true,
+    "canInstall": false,
+    "downloadUrl": "http://127.0.0.1:9000/CoCraft-Setup-0.3.1.exe",
+    "message": "当前为便携版，请手动下载新安装包"
+  }
+}

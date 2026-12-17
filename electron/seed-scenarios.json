@@ -1,0 +1,1718 @@
+[
+  {
+    "id": "mod-abyssal-vision",
+    "slug": "abyssal-vision",
+    "builtin": false,
+    "title": "深渊视界",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "南太平洋，海底",
+      "author": "一个手无缚鸡之力软弱的读书人",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/abyssal-vision/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组是面向成年玩家的模组。守秘人和玩家请注意，这个模组可能包含一些会引起强烈情绪的事件、\n场景和图像，特别是如果玩家曾经经历过现实生活中的创伤。\n\n本模组对应《克苏鲁的呼唤第七版规则书》，为 1-5 名调查员设计，守秘人亦可以对模组进行一定调整 来增减人数。在运行游戏前，守秘人应通读全部模组的内容，以确保游戏的顺利进行。\n\n模组假定玩家会特地为这次冒险创建调查员，并给出了如何使调查员涉足此事的建议。如果将此冒险 作为正在进行的战役的一部分，调查员也可以自由发挥，给出自己参加调查队的理由。这个模组相比起调 查更加强调行动。不过在冒险开始阶段，调查员仍有机会进行装备调整。如果玩家仅是为这个模组创建角 色，守秘人可能会希望玩家事先了解到这一点，以免他们选择的技能组合派不上用场。用处较大的技能包 括:计算机使用，电子学，斗殴，重型器械。\n\n本模组是以深海探索为背景游戏模组。玩家将扮演一群接受神秘邀请的调查员，前往南太平洋的海底 科研基地——阿斯特拉，调查一系列超自然现象。随着调查的深入，玩家们将揭开隐藏在深海科研站中的秘 密，面对未知的恐怖和挑战，并最终做出抉择。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "abyssal-vision",
+      "moduleTitle": "深渊视界",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/abyssal-vision/",
+      "downloadUrl": "https://share.weiyun.com/IqB4WJRw"
+    },
+    "crawledAt": "2026-12-17T07:53:08.971Z"
+  },
+  {
+    "id": "mod-the-mystery-of-mount-yuba",
+    "slug": "the-mystery-of-mount-yuba",
+    "builtin": false,
+    "title": "尤巴雪山之谜",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "未知",
+      "author": "鲨鱼小栗帽",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-mystery-of-mount-yuba/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "调查者来到美国加州解决一件神秘的五人失踪案\n\n案件介绍：1978年2月24日，美国加利福尼亚州尤巴城（Yuba City）五名患有不同程度智力障 碍或精神疾病的年轻男子，在前往奇科市（Chico）观看大学篮球赛后神秘失踪。他们的车辆被 发现在偏离回家路线近100公里的深山雪地中，车况完好却无人踪影。\n\n技能推荐：野外生存 陷阱制作 推理",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "the-mystery-of-mount-yuba",
+      "moduleTitle": "尤巴雪山之谜",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-mystery-of-mount-yuba/",
+      "downloadUrl": "https://share.weiyun.com/RMiAMEUA"
+    },
+    "crawledAt": "2026-12-17T07:53:10.147Z"
+  },
+  {
+    "id": "mod-the-silver-city-of-dark-void",
+    "slug": "the-silver-city-of-dark-void",
+    "builtin": false,
+    "title": "永世辉煌的国度- 闇虚的白银城1.8",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "罗马尼亚",
+      "author": "一个手无缚鸡之力软弱的读书人",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-silver-city-of-dark-void/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "此模组为《永世辉煌的国度》系列的第二部模组，《闇虚的白银城》的故事发生在2015年的3月的罗马尼亚附近的特殊时空中，守密人也可以自行重设冒险的时代与地点用以适应自己的团队。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "the-silver-city-of-dark-void",
+      "moduleTitle": "永世辉煌的国度- 闇虚的白银城1.8",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-silver-city-of-dark-void/",
+      "downloadUrl": "https://share.weiyun.com/2bDDGOCH"
+    },
+    "crawledAt": "2026-12-17T07:53:11.318Z"
+  },
+  {
+    "id": "mod-happy-and-wonderful-halloween",
+    "slug": "happy-and-wonderful-halloween",
+    "builtin": false,
+    "title": "欢乐美妙万圣节",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "马萨诸塞",
+      "author": "一个手无缚鸡之力软弱的读书人",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/happy-and-wonderful-halloween/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "阿卡姆附近的迷雾镇发生了一起诡异的凶杀案。本 地的警察已经焦头烂额，不得已镇长向周围的城市 求助希望能找来一些有经验的调查员协助尽快破案。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "happy-and-wonderful-halloween",
+      "moduleTitle": "欢乐美妙万圣节",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/happy-and-wonderful-halloween/",
+      "downloadUrl": "https://share.weiyun.com/WrrESeBP"
+    },
+    "crawledAt": "2026-12-17T07:53:12.490Z"
+  },
+  {
+    "id": "mod-the-golden-land-under-the-scorching-sun-1-4",
+    "slug": "the-golden-land-under-the-scorching-sun-1-4",
+    "builtin": false,
+    "title": "永世辉煌的国度-烈日的黄金国 1.4",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "4～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "厄瓜多尔",
+      "author": "一个手无缚鸡之力软弱的读书人",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-golden-land-under-the-scorching-sun-1-4/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "预计长度： 现实时间 10-12 小时\n\n推荐人数： 4-7 人\n\n建议总属性： 购点 450，不含幸运 属性上下限 80/30，不推荐信用过低的调查员参与\n\n时代及地点： 2015 年 南美洲 厄瓜多尔 推荐技能 侦察、聆听、战斗、历史、机械维修、爆破、操作重型器械、战斗类技能 难度 推理-中等；交涉-简单；战斗-困难 背景 那里充满了珍贵的金子、宝石和遗物，传说中它是由纯金构成的梦幻国度。但在那深不见底，不知会延申向何处的甬道中，隐藏着各种稀奇古怪的生物、怪谈和危险…..",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "the-golden-land-under-the-scorching-sun-1-4",
+      "moduleTitle": "永世辉煌的国度-烈日的黄金国 1.4",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-golden-land-under-the-scorching-sun-1-4/",
+      "downloadUrl": "https://share.weiyun.com/nMZ6DKAE"
+    },
+    "crawledAt": "2026-12-17T07:53:13.649Z"
+  },
+  {
+    "id": "mod-her-voice",
+    "slug": "her-voice",
+    "builtin": false,
+    "title": "她的声音",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "中国沿海城市",
+      "author": "纳米Nam1",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/her-voice/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "《她的声音》是一则以失踪、误葬恐惧、都市水道与语言承认为核心的COC调查模组。故事发生在1930年代的中国沿海城市：一名青年在未婚妻病逝并下葬后失踪，调查员从私人住处、公墓、诊所、旧桥、旧医院与封闭墓穴中逐步发现，所谓“死者归来”并非复活，而是一种潜伏于潮湿城市地下的非人聆听机制正在模仿死者的声音，并借活人的爱、悔恨与长期承认获得进入现实的路径。\n\n使用规则：《克苏鲁的呼唤》（Call of Cthulhu） 第七版规则\n\n推荐人数：1—4名调查员\n\n推荐时长：文字团约6—10小时；面团约2—3次\n\n时代和地点设定：19世纪30年代中国沿海城市\n\n文本性质：原创非商业跑团文本\n\n作者：纳米Nam1\n\n联系方式：zhxzx1308@163.com",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "her-voice",
+      "moduleTitle": "她的声音",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/her-voice/",
+      "downloadUrl": "https://share.weiyun.com/hqAFnTbv"
+    },
+    "crawledAt": "2026-12-17T07:53:14.826Z"
+  },
+  {
+    "id": "mod-rainland",
+    "slug": "rainland",
+    "builtin": false,
+    "title": "雨乡",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "未知",
+      "region": "未知",
+      "author": "Tarry",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/rainland/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "调查员来到雨乡调查这里连绵不断地阴雨天气和奇怪的地方性独特宗教信仰。村民类型包括：大祭司（老婆婆）、教会成员（女性为主）、守卫（壮硕得不正常的青年男性）、普通村民（无法沟通）、小孩子（极少）。调查员们想弄清楚这里常年不见太阳的天气成因，还有村民的信仰与天气的联系。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "rainland",
+      "moduleTitle": "雨乡",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/rainland/",
+      "downloadUrl": "https://share.weiyun.com/pOnrOkwn"
+    },
+    "crawledAt": "2026-12-17T07:53:16.470Z"
+  },
+  {
+    "id": "mod-repeating-the-same-mistakes",
+    "slug": "repeating-the-same-mistakes",
+    "builtin": false,
+    "title": "双重次元 覆辙",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "未知",
+      "region": "未知",
+      "author": "原作 Ender里特莫 改编作者 顺水",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/repeating-the-same-mistakes/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组属于双重次元系列作品，禁止一切盈利行为。\n\n正文内容由本人根据口胡团《魔法少女project》剧情及同名原著小说魔改而成。相关角色大体保留原作者设定。如果感兴趣的话，可阅读相关内容进行了解！\n\n模组内容偏沙盒探索向，会给到一些守秘人可以套用的cg，但仍有部分内容需要守秘人根据剧情发展自行手搓。\n\n预祝诸位玩得愉快。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "repeating-the-same-mistakes",
+      "moduleTitle": "双重次元 覆辙",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/repeating-the-same-mistakes/",
+      "downloadUrl": "https://share.weiyun.com/JtrGzzIb"
+    },
+    "crawledAt": "2026-12-17T07:53:18.032Z"
+  },
+  {
+    "id": "mod-xingfuwawacun",
+    "slug": "xingfuwawacun",
+    "builtin": false,
+    "title": "幸福蛙蛙村",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "1920s",
+      "region": "未知",
+      "author": "一只小小信",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/xingfuwawacun/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "作者的话:\n\n这是一个带有温馨与诡异双重色彩的短模组，适合1-4名调查员。模组的核心在于探索与抉择，守秘人应着重营造其乐融融逐渐滑向细思极恐的氛围，并让调查员在面对“幸福”的诱惑时，做出自己的选择。\n\n守密人可以根据自己的理解和玩家的强度修改这个模组的设定。\n\n（守密人可以与玩家们一起探讨关于幸福的定义，这也是灵感大爆发时写这个本的一个小意义）\n\n作者：一只小小信\n\n模组时间：现实时间4-6小时。游戏内时间约为2天。\n\n模组背景:既可以是1920年代，也可以是现代。模组的地点甚至都可以自选，因为蛙蛙村每隔一段时间会去其他的地方散播“幸福”。\n\n玩家人数： 1-4人\n\n规则： 第七版克苏鲁的呼唤\n\n推荐技能：意志，体质，侦察，心理学，博物学，话术/说服",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "xingfuwawacun",
+      "moduleTitle": "幸福蛙蛙村",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/xingfuwawacun/",
+      "downloadUrl": "https://share.weiyun.com/Q4DM7wVI"
+    },
+    "crawledAt": "2026-12-17T07:53:19.210Z"
+  },
+  {
+    "id": "mod-seek",
+    "slug": "seek",
+    "builtin": false,
+    "title": "探寻",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "未知",
+      "author": "北路真君",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/seek/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组使用七版规则，且本模组不含有超自然元素，请kp告诉pl 让他们不要太怂。\n\n给pc的导入：某天，你醒了，你眼前是陌生的天花板……\n\n模组背景：王泽丁和陈淑雯是恋人，二人已经决定结婚，在结婚前陈淑雯就发现王泽丁有精神分裂，此时有两个分裂出的人格。在热恋时她发现王泽丁的精神分裂症在慢慢好转所以没有刻意治疗。但是，陈淑雯在结婚前出了车祸，生死未卜，而王泽丁精神病发作晕倒了，几个月后，陈淑雯被发现并就已经被治愈了。这时她的准丈夫，王泽丁精分更加严重了，陈淑雯自然而然就担任了他的主治医师。pl扮演的是王泽丁的第七人格——由王泽丁想治愈自己的精神分裂症而产生的人格，而这个冲动，是来自他的妻子的爱，为了不辜负她妻子的爱，他就必须好好活下去！那么，表现就是自己治疗自己的病。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "seek",
+      "moduleTitle": "探寻",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/seek/",
+      "downloadUrl": "https://share.weiyun.com/FjDYw7rA"
+    },
+    "crawledAt": "2026-12-17T07:53:21.328Z"
+  },
+  {
+    "id": "mod-amusement-park-on-a-bleak-night",
+    "slug": "amusement-park-on-a-bleak-night",
+    "builtin": false,
+    "title": "凄夜的游乐场(优化）",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "现代",
+      "region": "未知",
+      "author": "和大人",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/amusement-park-on-a-bleak-night/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "玩家人数：2~3人\n\n规则：7版COC\n\n推荐技能 侦查，精神分析\n\n技能上限：70/60 480（KP随意）\n\n模组招募：你们在工作之余开了一家小型的“万事屋”来挣一点外快，因为各自的原因你们很缺钱所以也接一些黑活，在12月23日中间人给了你们一个报酬异常丰厚的任务：“一个孩子在游乐场走丢了，找到并带到游乐场南边的房子”。后面附上了地图和详细的地址，虽然信息完全不足但是委托人的遮遮掩掩在这一行也不是什么新鲜事。中间人称他也不知道内情但是也向你们保证钱已经到了他的账户。\n\n对超高额报酬的渴望促使你们接下了这个任务，在简单的整理后你们在12月24日出发前往目的地。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "amusement-park-on-a-bleak-night",
+      "moduleTitle": "凄夜的游乐场(优化）",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/amusement-park-on-a-bleak-night/",
+      "downloadUrl": "https://share.weiyun.com/wO7TnRZH"
+    },
+    "crawledAt": "2026-12-17T07:53:22.547Z"
+  },
+  {
+    "id": "mod-escape-from-the-asylum",
+    "slug": "escape-from-the-asylum",
+    "builtin": false,
+    "title": "逃离疯人院",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "4～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "美国",
+      "author": "未知",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/escape-from-the-asylum/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "模组梗概：民风淳朴的哥谭市，在黑暗骑士的保护下虽然饱受摧残可却仍然留有着希望。现在，似乎某些不可描述的存在也对这座城市感到了兴趣。而这一次……\n\n模组时长：未知",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "escape-from-the-asylum",
+      "moduleTitle": "逃离疯人院",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/escape-from-the-asylum/",
+      "downloadUrl": "https://share.weiyun.com/eNhJcyC9"
+    },
+    "crawledAt": "2026-12-17T07:53:23.747Z"
+  },
+  {
+    "id": "mod-rest-stop-no-23",
+    "slug": "rest-stop-no-23",
+    "builtin": false,
+    "title": "23号休息站",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "4～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "未知",
+      "region": "未知",
+      "author": "原",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/rest-stop-no-23/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "《23号休息站》是一个适于四到六名玩家的短模组，你和其他玩家可以通过这个短模组来了解COC的游戏世界。如果你是个新KP，那么你需要在开始游戏之前先把这个模组通读几次。你需要先对整个冒险的过程有个大致的了解，以便你能以最好与最刺激的方式来呈现每一个场景。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "rest-stop-no-23",
+      "moduleTitle": "23号休息站",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/rest-stop-no-23/",
+      "downloadUrl": "https://share.weiyun.com/J17VzgQA"
+    },
+    "crawledAt": "2026-12-17T07:53:24.966Z"
+  },
+  {
+    "id": "mod-cupid-company",
+    "slug": "cupid-company",
+    "builtin": false,
+    "title": "丘比特公司",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "未知",
+      "author": "莱昂内尔",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/cupid-company/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "大概四个月以前，有名的新兴贵族之后鲁斯对这个世界的真相还一无所知，他是一个受过良好教育，有着精湛医术的年轻人，有着殷实的家庭背景和光明的未来，如果说有什么特殊的地方，那恐怕就是他十分喜欢神秘学艺术家帕特里克··温斯罗。在得知帕特里克的死讯后，他立马花钱买下了帕特里克在伦敦的旧宅以及里面所有的艺术品，当鲁斯沉醉在欣赏艺术品时，却意外找到了一本名为《真实的巫术》的书，他领略到了帕特里克艺术背后的真相而兴奋不已，根据书中的记载，制作魂雕可以使得大邪神再次行走于凡人之中，这也成为鲁斯不顾一切的新目标。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "cupid-company",
+      "moduleTitle": "丘比特公司",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/cupid-company/",
+      "downloadUrl": "https://share.weiyun.com/FtZOeCyt"
+    },
+    "crawledAt": "2026-12-17T07:53:26.149Z"
+  },
+  {
+    "id": "mod-night-of-the-los-angeles-library",
+    "slug": "night-of-the-los-angeles-library",
+    "builtin": false,
+    "title": "洛城图书馆之夜",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "1920s",
+      "region": "未知",
+      "author": "巧克力",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/night-of-the-los-angeles-library/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "在三天前，一个名为“回归初始”的邪教组织侵入了洛城郊区一处豪华庄园，以残忍的手法杀死了住在里面的企业家夫妇，试图举行一次邪恶的仪式。然而，企业家夫妇藏起来的女儿，16岁的奥菲莉娅，在和邪教徒的争斗中撕下了仪式所用《图鲁之书》的一部分，并逃出了庄园。气急败坏的邪教徒们开始追击奥菲莉娅。最后，奥菲莉娅被堵在了洛城市图书馆之中。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "night-of-the-los-angeles-library",
+      "moduleTitle": "洛城图书馆之夜",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/night-of-the-los-angeles-library/",
+      "downloadUrl": "https://share.weiyun.com/zkmCxXCw"
+    },
+    "crawledAt": "2026-12-17T07:53:27.320Z"
+  },
+  {
+    "id": "mod-silver-lock",
+    "slug": "silver-lock",
+    "builtin": false,
+    "title": "银之锁",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "现代",
+      "region": "未知",
+      "author": "夕影",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/silver-lock/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "作者：夕影\n\n背景：当代\n\n推荐技能：侦察聆听以及生活常识\n\n背景：你在一个昏暗的房间中醒来，发现自己失去了这段时间的记忆，手脚被绳索紧紧捆住。这时……\n\n备注：1.本模组为纯萌新向，建议还没有跑过团或者围观过跑团的PL报名。\n\n2.本模组供新人KP和PL练习使用，作者是先收了人物卡后，才依照人物的重要之物及经历写了这个模组（诸如猫，速写，料理等元素）。\n\n3.如果使用此模组的KP足够用心，可以将模组中很多元素替换成PL容易产生共感的事物，如此的话，想必新人PL的第一次跑团也会更加印象深刻吧。\n\n4.哪怕能让一个新人KP或PL感受到COC的乐趣，便是作者之幸了。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "silver-lock",
+      "moduleTitle": "银之锁",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/silver-lock/",
+      "downloadUrl": "https://share.weiyun.com/lFC2SqLP"
+    },
+    "crawledAt": "2026-12-17T07:53:28.494Z"
+  },
+  {
+    "id": "mod-wall-paper",
+    "slug": "wall-paper",
+    "builtin": false,
+    "title": "墙纸",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "未知",
+      "region": "未知",
+      "author": "季焃",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/wall-paper/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组为友好的新人向模组。亦可作为老调查员的娱乐模组。对夏洛特·吉尔曼女士\n\n的短篇小说《黄色墙纸》只做了元素借用。\n\n时代请在吉尔曼的小说《黄色墙纸》之后，地点任意，对调查员没有特别需求。硬\n\n要说的话，为了符合模组，请让调查员有一定的阅读习惯吧。\n\n针对一些建议，对守秘人给出一些说明。\n\n一般来说，调查员不会深入涉及本模组提及的小说《黄色墙纸》 。但为了帮助守秘人处理突发情况，在此简明地给出摘录文段中的人物关系。\n\n简尼：女主角丈夫约翰的姐姐，协助约翰进行物理隔离治疗。\n\n约翰：女主角的丈夫，一名外科医生。他支持当时流行的学说，主张人类没有实质上的精神，因而认为女主角的精神疾病是生理原因。\n\n女主角：生产后患上产后抑郁的女性。在被物理隔离治疗后将自我投射为在黄色墙纸上爬行的女人，最终陷入疯狂。\n\n想了解更多的内容，请自行阅读夏洛特·吉尔曼的小说《黄色墙纸》 。\n\n此外，本模组 cg 只供参考，实际运用时请根据具体情况调整。\n\n本模组内嵌了目录格式。使用电脑打开本模组时，可使用目录导航。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "wall-paper",
+      "moduleTitle": "墙纸",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/wall-paper/",
+      "downloadUrl": "https://share.weiyun.com/Bk4nzqqT"
+    },
+    "crawledAt": "2026-12-17T07:53:29.671Z"
+  },
+  {
+    "id": "mod-pydyq",
+    "slug": "pydyq",
+    "builtin": false,
+    "title": "朋友的邀请",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "现代",
+      "region": "中国",
+      "author": "启明",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/pydyq/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "作者：启明\n\n测试团，请务必让我围观。\n\n人数：单人团\n\n要求：天朝卡，当代。\n\n推荐技能：御三家 战斗 锁匠 潜行（按照推荐度排名）\n\n简介：几天前，你收到了高中同学兼朋友的邀请。他邀请你去他们家待一会儿。你欣然应允。现在，距离出发还有一段时间——",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "pydyq",
+      "moduleTitle": "朋友的邀请",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/pydyq/",
+      "downloadUrl": "https://share.weiyun.com/2TUaVRmV"
+    },
+    "crawledAt": "2026-12-17T07:53:31.393Z"
+  },
+  {
+    "id": "mod-the-spawn",
+    "slug": "the-spawn",
+    "builtin": false,
+    "title": "The Spawn 孳生",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "困难",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Harry Cleaver/Ameniz",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-spawn/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模块适合 3 到 5 名拥有一定游玩经验的探索者进行冒险。粗略而言，本模块至少需要两节时间来展开探索。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "the-spawn",
+      "moduleTitle": "The Spawn 孳生",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-spawn/",
+      "downloadUrl": "https://share.weiyun.com/nKeD5Ph0"
+    },
+    "crawledAt": "2026-12-17T07:53:32.563Z"
+  },
+  {
+    "id": "mod-aldebaran",
+    "slug": "aldebaran",
+    "builtin": false,
+    "title": "Aldebaran 毕宿五",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤6th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "未来",
+      "region": "未知",
+      "author": "未知",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/aldebaran/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "毕宿五~从65光年外发送而来的SOS信号\n\n从地球航向金牛座的，人类第一艘恒星际宇宙飞船舒兹伯利号上发生了紧急情况。飞船上的乘员们能否解开飞行计划背后的可怖秘密、回到母星地球的怀抱中呢？",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "aldebaran",
+      "moduleTitle": "Aldebaran 毕宿五",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/aldebaran/",
+      "downloadUrl": "https://share.weiyun.com/nKeD5Ph0"
+    },
+    "crawledAt": "2026-12-17T07:53:33.743Z"
+  },
+  {
+    "id": "mod-smdl",
+    "slug": "smdl",
+    "builtin": false,
+    "title": "神秘渡轮",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "日本",
+      "author": "寺田幸弘/痛爱的飞鱼",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/smdl/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "海上渡轮之旅充满陷阱，被囚禁的探索者能否从惨剧中逃脱。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "smdl",
+      "moduleTitle": "神秘渡轮",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/smdl/",
+      "downloadUrl": "https://share.weiyun.com/qRT4OXUJ"
+    },
+    "crawledAt": "2026-12-17T07:53:34.910Z"
+  },
+  {
+    "id": "mod-byjxcsdm",
+    "slug": "byjxcsdm",
+    "builtin": false,
+    "title": "不要叫醒沉睡的猫",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "日本",
+      "author": "内山靖二郎/洛萨",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/byjxcsdm/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "剧情开始于调查员们坐缆车上山途中。静眠山并不很出名，但山上的观景台是能够一览红叶景致的好地方。静眠山观景台只是个景点，小孩子一个人来回也没什么问题。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "byjxcsdm",
+      "moduleTitle": "不要叫醒沉睡的猫",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/byjxcsdm/",
+      "downloadUrl": "https://share.weiyun.com/9J5QPMX1"
+    },
+    "crawledAt": "2026-12-17T07:53:36.089Z"
+  },
+  {
+    "id": "mod-doors-to-darkness",
+    "slug": "doors-to-darkness",
+    "builtin": false,
+    "title": "幽暗之门",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "混沌社",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/doors-to-darkness/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "这个模组适用于二到六位调查员进行游戏，但在稍做修改后也可用于单个玩家。此事件可以发生在 1920 年代的任何一个时间段，而且经过略微改动后也可将其发生年代移至任何一个时期。调查员们被他们 的一位熟人，乔什·文斯考特召集在一起，后者近日在其地窖中找到了一条隧道。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "doors-to-darkness",
+      "moduleTitle": "幽暗之门",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/doors-to-darkness/",
+      "downloadUrl": "https://share.weiyun.com/NhrRmjIe"
+    },
+    "crawledAt": "2026-12-17T07:53:37.259Z"
+  },
+  {
+    "id": "mod-ygzl",
+    "slug": "ygzl",
+    "builtin": false,
+    "title": "远古之卵",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "中国",
+      "author": "章鱼",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/ygzl/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组适用于 Call of Cthulhu 桌面扮演游戏，事件发生在 1999 年 9 月的武汉及其郊县地 区。\n\n本模组适合3-5名玩家进行游戏，由于背景有所限制所以最好设定为同一所大学的学生。\n\n本模组由于背景的因素，玩家基本不可能拥有自己的交通工具，更不可能拥有火器。\n\n本模组剧情大概持续3-5天左右。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "ygzl",
+      "moduleTitle": "远古之卵",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/ygzl/",
+      "downloadUrl": "https://share.weiyun.com/OOGzwg45"
+    },
+    "crawledAt": "2026-12-17T07:53:38.430Z"
+  },
+  {
+    "id": "mod-mr-corbitt",
+    "slug": "mr-corbitt",
+    "builtin": false,
+    "title": "科比特先生",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Michael Dewolfe",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/mr-corbitt/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组摘自混沌元素出版的模组集《Mansions of Madness》，全书翻译由任性龙虾酒馆缓慢进行中。\n\n这是一个给一个或者多个的调查员进行游戏设计的剧本。其中一个调查员必须居住在他自己那昂贵的上中层阶级的家，或者一个更好的住宅社区里。在这位调查员的街对面居住着一名友善的鳏夫，柯比特先生。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "mr-corbitt",
+      "moduleTitle": "科比特先生",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/mr-corbitt/",
+      "downloadUrl": "https://share.weiyun.com/tlocJ5xT"
+    },
+    "crawledAt": "2026-12-17T07:53:39.609Z"
+  },
+  {
+    "id": "mod-legs",
+    "slug": "legs",
+    "builtin": false,
+    "title": "复足",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "4～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Jim Phillips",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/legs/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "《复足》是架设在现代背景下的脚本，可供4~6名调查员进行游戏，推荐一次完成全部剧情。调查员们必须互相认识。PC可选择使用预制或自制角色，介于此模组的内容，自制人物会更加有趣但这并非是强制性的要求。KP可自行拟定剧情发生的地点和其他细节。\n\n调查员来到伊利诺伊州芝加哥市参加，为备受喜爱的怪奇作家哈里森.保罗.莱肯塔夫举办的为期三天的庆典。如往常一样，庆典在临近芝加哥奥黑尔国际机场的曲径商业旅店举行。整个周末的内容包括：莱肯塔夫的作品讨论会，各种取材自莱肯塔夫作品的游戏，以及作为压轴的粉丝自制短片首映式。\n\n前两天的庆典活动非常有趣，调查员们对压轴的自制电影《复足》的首映式报以更高的期望。但本该是无害而有趣的庆典很快变成了恐怖的生存游戏。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "legs",
+      "moduleTitle": "复足",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/legs/",
+      "downloadUrl": "https://share.weiyun.com/tRkYHGwF"
+    },
+    "crawledAt": "2026-12-17T07:53:40.782Z"
+  },
+  {
+    "id": "mod-fkzg",
+    "slug": "fkzg",
+    "builtin": false,
+    "title": "疯狂之馆",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "现代",
+      "region": "中国",
+      "author": "青行灯",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/fkzg/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "月色飘摇，调查员们如往常一般入睡（夜猫子PC就直接失去意识好了），却不知等待他们的不是那一夜的安然，而是充满疯狂的噩梦……\n\n安静得令人狂躁。\n\n调查员们陆续苏醒过来，发现他们在一间奇怪的房间中。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "fkzg",
+      "moduleTitle": "疯狂之馆",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/fkzg/",
+      "downloadUrl": "https://share.weiyun.com/UKl9JACi"
+    },
+    "crawledAt": "2026-12-17T07:53:41.959Z"
+  },
+  {
+    "id": "mod-immortal-terracotta-warriors",
+    "slug": "immortal-terracotta-warriors",
+    "builtin": false,
+    "title": "长生俑",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "现代",
+      "region": "中国",
+      "author": "Madtongue 霜若北",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/immortal-terracotta-warriors/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "这是个要追溯到中国秦朝的现代故事。\n\n方士徐福向秦始皇上书说：宽广的大海中有蓬莱、方丈、瀛洲三座仙山，仙山上有神仙居住。于是秦始皇下令，让徐福率领童男童女数千人，浩浩荡荡入海求仙……",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "immortal-terracotta-warriors",
+      "moduleTitle": "长生俑",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/immortal-terracotta-warriors/",
+      "downloadUrl": "https://share.weiyun.com/TG7NH47E"
+    },
+    "crawledAt": "2026-12-17T07:53:43.136Z"
+  },
+  {
+    "id": "mod-the-haunting",
+    "slug": "the-haunting",
+    "builtin": false,
+    "title": "鬼屋",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Chaosium",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-haunting/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "这是附在《克苏鲁的呼唤 第七版 快速开始规则》中的经典模组，与第六版的同名模组相比变化不大。\n\n房东诺特先生 (Mr. Knott) 委托你们去调查一座位于波士顿市中心的科比特的老房子，前租户马卡里奥一家 (the Macarios) 卷入了一场悲剧，房东想要知道房子里到底发生了什么。诺特先生的这套房自那件事发生以后便一直租不出去，他希望你们能解决这些问题，为他的房子证明清白。为此他愿意补偿你们在这件事上花费的时间和精力。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "the-haunting",
+      "moduleTitle": "鬼屋",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-haunting/",
+      "downloadUrl": "https://share.weiyun.com/T8HcUef6"
+    },
+    "crawledAt": "2026-12-17T07:53:44.315Z"
+  },
+  {
+    "id": "mod-the-house-in-the-woods",
+    "slug": "the-house-in-the-woods",
+    "builtin": false,
+    "title": "林中屋",
+    "meta": {
+      "rule": "其他规则",
+      "players": "4～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Gary Pilkington",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-house-in-the-woods/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "缅因大学的教授杰里米·温特在某次度假的过程中离奇失踪，在警察搜寻无果后，温特的好友德弗罗寄希望于被雇佣的调查员们。调查员们如约前往调查，究竟是什么导致了温特教授的失踪? 在缅因州北部的森林里又隐藏着什么阴谋?\n\n本模组是由非官方出版社 Grenadier Models 于 1984年出版的模组，采用《克苏鲁的呼唤》二版规则进行游玩，推荐游玩人数为 4-6 人。本模组为模组集《蒙赫根岛的恐怖秘密》后附带的短模组《林中屋》。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "the-house-in-the-woods",
+      "moduleTitle": "林中屋",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/the-house-in-the-woods/",
+      "downloadUrl": "https://share.weiyun.com/hgG1RQih"
+    },
+    "crawledAt": "2026-12-17T07:53:46.152Z"
+  },
+  {
+    "id": "mod-cazx",
+    "slug": "cazx",
+    "builtin": false,
+    "title": "常暗之厢",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "现代",
+      "region": "日本",
+      "author": "86式",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/cazx/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "模组來源: クトゥルフ神話TRPGやろうず　シナリオ置き場\n\n原作者: 86式 『常闇の箱』\n\n6版繁体翻译作者: lordcj(CJ)\n\n简体化、7版转化以及完善工作：zuo死菌\n\n易度 1-1.5(满分:5)\n\n游玩时间 数十分钟~一小时\n\n推荐人数 2~3人 2人最佳\n\n推荐技能 侦查/急救/话术/潜行",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "cazx",
+      "moduleTitle": "常暗之厢",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/cazx/",
+      "downloadUrl": "https://share.weiyun.com/11HK6IKO"
+    },
+    "crawledAt": "2026-12-17T07:53:47.718Z"
+  },
+  {
+    "id": "mod-szddz",
+    "slug": "szddz",
+    "builtin": false,
+    "title": "死者的顿足舞",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Chaosium",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/szddz/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "模组适合：2至5名玩家，外加守秘人\n\n游戏时长：1到2次游戏聚会\n\n死者的顿足舞的故事发生在1925年纽约哈莱姆区的街巷中，它呈现了当时复杂的社会背景，并可能需要玩家们同时进行多线调查。由于本模组更为复杂，因此建议守秘人在进行过追书人与黑暗边缘后再使用本模组。\n\n死者的顿足舞可供2到5名玩家与守秘人共同进行游戏，并大致需要进行一到两次游戏。虽说背景设置在1920年代的哈莱姆区，但守秘人只需稍作调整就可以将故事的发生地改为另一座美国大型城市，诸如波士顿或芝加哥。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "szddz",
+      "moduleTitle": "死者的顿足舞",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/szddz/",
+      "downloadUrl": "https://share.weiyun.com/NFjbt8Gu"
+    },
+    "crawledAt": "2026-12-17T07:53:48.917Z"
+  },
+  {
+    "id": "mod-book-chaser",
+    "slug": "book-chaser",
+    "builtin": false,
+    "title": "追书人",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "入门",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Chaosium",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/book-chaser/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "模组适合：1至2名玩家，外加守秘人\n\n游戏时长：一次游戏聚会\n\n停留在城镇时，调查员受命调查一起简单的抢劫及人员失踪案。受命调查一起简单的入室盗窃及人员失踪案。本模组是为一名守秘人与一名玩家（调查员）共同游戏而设计，但如有需要，也可以容纳两名调查员。模组故事发生在1922年，而完整体验这个故事需要一次游戏聚会（2至4小时）的时间。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "book-chaser",
+      "moduleTitle": "追书人",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/book-chaser/",
+      "downloadUrl": "https://share.weiyun.com/i8cpn8vo"
+    },
+    "crawledAt": "2026-12-17T07:53:50.113Z"
+  },
+  {
+    "id": "mod-dead-light-and-other-dark-turns",
+    "slug": "dead-light-and-other-dark-turns",
+    "builtin": false,
+    "title": "死光与其他黑暗的转角",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "2～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Chaosium",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/dead-light-and-other-dark-turns/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组集为混沌元素于2019年出版的7版模组集，包含经典模组《死光》的7版重制，以及另一篇模组《铅毒之果》，还有一些简短的模组点子供守秘人带团参考。\n\n这些故事都发生在调查员开车旅行的途中，可以穿插在战役里，也可以单独游玩。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "dead-light-and-other-dark-turns",
+      "moduleTitle": "死光与其他黑暗的转角",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/dead-light-and-other-dark-turns/",
+      "downloadUrl": "https://share.weiyun.com/uPw4owYD"
+    },
+    "crawledAt": "2026-12-17T07:53:51.293Z"
+  },
+  {
+    "id": "mod-deeper-than-skin",
+    "slug": "deeper-than-skin",
+    "builtin": false,
+    "title": "体肤之下",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "1～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "New Comet Games",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/deeper-than-skin/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "本模组故事的发生地点为1920s的美国马萨诸塞州的一个名为布里奇沃特的小镇，是模组集《恶魔沼地》的其中一篇模组。\n\n调查员们因为一起离奇的死亡案而聚集到赫克蒙克沼泽旁，但这只是一切恐怖的开始，在沼泽中还有什么未知的恐怖等待着他们？又是什么造成了这样一场令人恐惧的死亡案件？",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "deeper-than-skin",
+      "moduleTitle": "体肤之下",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/deeper-than-skin/",
+      "downloadUrl": ""
+    },
+    "crawledAt": "2026-12-17T07:53:52.470Z"
+  },
+  {
+    "id": "mod-where-the-spirits-dwell",
+    "slug": "where-the-spirits-dwell",
+    "builtin": false,
+    "title": "灵魂栖所",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "New Comet Games",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/where-the-spirits-dwell/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "因为一起普通的青少年自杀事件，调查员们被镇上唯一一所大学海恩斯大学教授邀请到了图书馆……很显然这绝不可能仅仅是自杀，但这真的只是一起偶然事件吗？",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "where-the-spirits-dwell",
+      "moduleTitle": "灵魂栖所",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/where-the-spirits-dwell/",
+      "downloadUrl": ""
+    },
+    "crawledAt": "2026-12-17T07:53:53.651Z"
+  },
+  {
+    "id": "mod-dark-forest",
+    "slug": "dark-forest",
+    "builtin": false,
+    "title": "暗黑森林",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "现代",
+      "region": "美国",
+      "author": "Stygian Fox",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/dark-forest/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "故事发生在密歇根州北部。一个由7名十几岁的男孩组成的小组在森林深处的一所惩教所失踪。这个故事混合了《布莱尔女巫》、《奇怪的事》和《双峰》。调查员需要找出黑暗森林中的秘密。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "dark-forest",
+      "moduleTitle": "暗黑森林",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/dark-forest/",
+      "downloadUrl": ""
+    },
+    "crawledAt": "2026-12-17T07:53:54.820Z"
+  },
+  {
+    "id": "mod-under-a-winters-snow",
+    "slug": "under-a-winters-snow",
+    "builtin": false,
+    "title": "冬雪之下",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤7th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Nathan Ross",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/under-a-winters-snow/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "故事发生在北达科他州（实际上任何经常下雪的地方都可以），模组主要靠寒冬和流行疾病塑造氛围，调查员要调查的就是镇上爆发的流行病。故事剧情挺正经的，调查路线也很清晰，应该不难带。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "under-a-winters-snow",
+      "moduleTitle": "冬雪之下",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/under-a-winters-snow/",
+      "downloadUrl": "https://share.weiyun.com/2UnR1RbJ"
+    },
+    "crawledAt": "2026-12-17T07:53:55.996Z"
+  },
+  {
+    "id": "mod-tales-of-the-sleepless-city",
+    "slug": "tales-of-the-sleepless-city",
+    "builtin": false,
+    "title": "不眠之城故事集",
+    "meta": {
+      "rule": "CoC 克苏鲁的呼唤6th",
+      "players": "3～5人",
+      "duration": "未标注",
+      "difficulty": "普通",
+      "era": "1920s",
+      "region": "美国",
+      "author": "Miskatonic River Press",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/tales-of-the-sleepless-city/"
+    },
+    "synopsis": "",
+    "intro": "",
+    "scenes": [
+      {
+        "id": "s1",
+        "name": "模组简介",
+        "description": "堪称密河社封笔之作的一本模组集。\n\n集合了唤醒不眠之物、博物馆惊魂、得人的渔夫、廉租公寓、歌剧院之夜、儿童和哭泣的母亲6个模组。\n\n这些模组无不是发生于在1920s最繁华、最光彩夺目的大都会——纽约。而内容和主题也和纽约市一样丰富而多彩。\n\n相信他会提供给大家提供一场纽约风味的盛会。",
+        "atmosphere": "",
+        "clues": [],
+        "sanCheck": null
+      }
+    ],
+    "npcs": [],
+    "endings": [
+      {
+        "id": "end1",
+        "title": "完整模组请前往原帖",
+        "text": "本条目收录的是克苏鲁公社公开的模组简介与背景。完整剧情与守密人资料请通过原帖的下载链接获取；你可以在剧本工坊中把它扩写成完整的团。"
+      }
+    ],
+    "source": {
+      "type": "crawl",
+      "moduleSlug": "tales-of-the-sleepless-city",
+      "moduleTitle": "不眠之城故事集",
+      "sourceUrl": "https://www.cthulhuclub.com/coc-mod/tales-of-the-sleepless-city/",
+      "downloadUrl": "https://share.weiyun.com/vosR6LKk"
+    },
+    "crawledAt": "2026-12-17T07:53:57.182Z"
+  }
+]

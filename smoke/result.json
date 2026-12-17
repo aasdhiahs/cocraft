@@ -1,0 +1,164 @@
+{
+  "steps": [
+    {
+      "name": "home",
+      "ok": true,
+      "info": "CoCraft"
+    },
+    {
+      "name": "library",
+      "ok": true,
+      "info": 39
+    },
+    {
+      "name": "characters",
+      "ok": true,
+      "info": 1
+    },
+    {
+      "name": "workshop",
+      "ok": true,
+      "info": 40
+    },
+    {
+      "name": "settings",
+      "ok": true,
+      "info": "ok"
+    },
+    {
+      "name": "settings-update",
+      "ok": true,
+      "info": {
+        "currentVersion": "0.3.0",
+        "status": "idle",
+        "portable": false,
+        "canInstall": false,
+        "badFeedRejected": true,
+        "installRejected": true
+      }
+    },
+    {
+      "name": "create-game",
+      "ok": true,
+      "info": {
+        "gameId": "game_c48cf2c5",
+        "logLen": 2
+      }
+    },
+    {
+      "name": "play-start",
+      "ok": true,
+      "info": 2
+    },
+    {
+      "name": "act-ipc",
+      "ok": true,
+      "info": {
+        "turn": 1,
+        "clues": 0,
+        "lastTwo": [
+          "check:【侦查检定·常规】d100 = 89 / 技能 70 → 失败",
+          "gm:你看得不够真切。雾气、霉味和心跳声一起干扰着你。（本幕还剩 3 条线索没有发现，可以"
+        ]
+      }
+    },
+    {
+      "name": "advance",
+      "ok": true,
+      "info": {
+        "sceneIndex": 1,
+        "logLen": 9
+      }
+    },
+    {
+      "name": "rewind",
+      "ok": true,
+      "info": {
+        "ok": true,
+        "sceneIndex": 0,
+        "turn": 1,
+        "logLen": 5
+      }
+    },
+    {
+      "name": "relaunch-play",
+      "ok": true,
+      "info": "ok"
+    },
+    {
+      "name": "library-filter",
+      "ok": true,
+      "info": 0
+    },
+    {
+      "name": "room-page",
+      "ok": true,
+      "info": true
+    },
+    {
+      "name": "room-create",
+      "ok": true,
+      "info": {
+        "roomCode": "550590",
+        "port": 7799,
+        "domCode": "550590",
+        "isHostJoined": true
+      }
+    },
+    {
+      "name": "room-guest-join",
+      "ok": true,
+      "info": {
+        "playerId": "p_0f6d8aab",
+        "members": 2,
+        "domSeen": true
+      }
+    },
+    {
+      "name": "room-host-ready",
+      "ok": true,
+      "info": {
+        "clicked": true,
+        "allReady": true
+      }
+    },
+    {
+      "name": "room-start",
+      "ok": true,
+      "info": {
+        "clicked": true,
+        "phase": "playing",
+        "logLen": 2
+      }
+    },
+    {
+      "name": "room-guest-act",
+      "ok": true,
+      "info": {
+        "turn": 1,
+        "logLen": 6,
+        "clues": 1,
+        "hasCheck": true,
+        "moreEvents": 13
+      }
+    },
+    {
+      "name": "room-reconnect",
+      "ok": true,
+      "info": {
+        "replayed": 1,
+        "sameSeat": true,
+        "online": true,
+        "members": 2
+      }
+    },
+    {
+      "name": "room-close",
+      "ok": true,
+      "info": {
+        "hosting": false
+      }
+    }
+  ],
+  "ok": true
+}

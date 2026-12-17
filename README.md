@@ -8,9 +8,9 @@
 
 ## v0.3.1 更新（GitHub Releases 更新源）
 
-- **更新源改为 GitHub Releases**：`package.json → build.publish[0].url` 指向 `https://github.com/sadhuashdu/cocraft/releases/latest/download/`，客户端默认直接检查该仓库最新 Release 的 `latest.yml` 与安装包；设置页「自定义更新源地址」也可以只填仓库链接 `https://github.com/sadhuashdu/cocraft`，会自动映射到同一地址。
+- **更新源改为 GitHub Releases**：`package.json → build.publish[0].url` 指向 `https://github.com/aasdhiahs/cocraft/releases/latest/download/`，客户端默认直接检查该仓库最新 Release 的 `latest.yml` 与安装包；设置页「自定义更新源地址」也可以只填仓库链接 `https://github.com/aasdhiahs/cocraft`，会自动映射到同一地址。
 - **一键发版**：`npm run release:github`（`GITHUB_TOKEN=…`，仓库默认取 `package.json` 的 `repository`）→ 构建 0.3.1 安装版 / 便携版 → 创建或复用 `v0.3.1` Release → 上传 `latest.yml`、`CoCraft-Setup-0.3.1.exe`、`.blockmap`、便携版。
-- **仓库**：https://github.com/sadhuashdu/cocraft（Public；源码 + 文档 + 每次发布的 Release 资产即更新源）。
+- **仓库**：https://github.com/aasdhiahs/cocraft（Public；源码 + 文档 + 每次发布的 Release 资产即更新源）。
 - 安装包：`CoCraft-Setup-0.3.1.exe` / `CoCraft-0.3.1-portable.exe`。
 - 测试：`npm test` 49 项全过。
 
@@ -27,7 +27,7 @@
 
 ## v0.3.0 更新（远程更新模块）
 
-- **远程更新（M2.5）**：设置页底部新增「更新」面板，显示当前版本与状态（检查中 / 已是最新 / 发现新版本 + 更新说明 / 下载进度条 / 已就绪 / 温和错误提示）。技术路线：`electron-updater`（生产依赖）+ 可配置的 HTTPS 静态更新源（generic feed，0.3.1 起默认指向 GitHub Releases `https://github.com/sadhuashdu/cocraft/releases/latest/download/`，可在设置页改成自己的地址，或由环境变量 `COCRAFT_UPDATE_FEED` 覆盖）。
+- **远程更新（M2.5）**：设置页底部新增「更新」面板，显示当前版本与状态（检查中 / 已是最新 / 发现新版本 + 更新说明 / 下载进度条 / 已就绪 / 温和错误提示）。技术路线：`electron-updater`（生产依赖）+ 可配置的 HTTPS 静态更新源（generic feed，0.3.1 起默认指向 GitHub Releases `https://github.com/aasdhiahs/cocraft/releases/latest/download/`，可在设置页改成自己的地址，或由环境变量 `COCRAFT_UPDATE_FEED` 覆盖）。
 - **绝不静默安装**：`autoDownload=false`、`autoInstallOnAppQuit=false`；只有用户点「重启并安装」才执行 `quitAndInstall`。启动 5 秒后静默检查（每 24 小时最多一次、失败静默、不阻塞首屏），发现新版本只在右下角提示一次；点「稍后」记入 `dismissedUpdateVersion`，同一版本不再提醒。
 - **便携版**：不参与 NSIS 自动安装，只请求 feed 的 `latest.yml` 做数值版本比较，提示手动下载，且只允许打开与 feed 同源的下载页。
 - **安全**：feed 只接受 `https://`（仅 `127.0.0.1` / `localhost` 允许 http 用于本地测试），主进程二次校验；安装包按 `latest.yml` 的 `sha512` 校验，校验失败进入错误状态且不可安装；更新说明纯文本渲染并截断 600 字；未打包/开发模式禁止安装。

@@ -64,7 +64,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/sadhuashdu/cocraft/releases/latest/download/"
+        "url": "https://github.com/aasdhiahs/cocraft/releases/latest/download/"
       }
     ]
   },
@@ -88,10 +88,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/sadhuashdu/cocraft.git"
+    "url": "https://github.com/aasdhiahs/cocraft.git"
   },
-  "homepage": "https://github.com/sadhuashdu/cocraft#readme",
+  "homepage": "https://github.com/aasdhiahs/cocraft#readme",
   "bugs": {
-    "url": "https://github.com/sadhuashdu/cocraft/issues"
+    "url": "https://github.com/aasdhiahs/cocraft/issues"
   }
 }

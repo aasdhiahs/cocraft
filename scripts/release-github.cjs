@@ -115,6 +115,100 @@ function parseLatestYml(text) {
   return assets;
 }
 
+/* ------------------------- 发版后清理旧版本残留 ------------------------- */
+
+function isCurrentFile(name, version) {
+  return name === `CoCraft-Setup-${version}.exe`
+    || name === `CoCraft-Setup-${version}.exe.blockmap`
+    || name === `CoCraft-${version}-portable.exe`
+    || name === 'latest.yml';
+}
+
+/** 本地清理：release/ 只留当前版本产物 + 当前解包；删除旧 release-vN / release-github 输出与 updates 测试源 */
+function cleanLocalResidue({ outDir, version, assetNames }) {
+  const releaseDir = path.join(ROOT, 'release');
+  fs.mkdirSync(releaseDir, { recursive: true });
+  const keep = new Set(['latest.yml']);
+  for (const name of assetNames) {
+    keep.add(name);
+    if (fs.existsSync(path.join(outDir, name + '.blockmap'))) keep.add(name + '.blockmap');
+  }
+  // 1) 复制当前版本产物到 release/
+  for (const name of keep) {
+    const src = path.join(outDir, name);
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(releaseDir, name));
+  }
+  // 2) 刷新 release/win-unpacked 为当前版本（被占用时跳过，不阻断发布）
+  const srcUnpacked = path.join(outDir, 'win-unpacked');
+  const dstUnpacked = path.join(releaseDir, 'win-unpacked');
+  if (fs.existsSync(srcUnpacked)) {
+    const tmp = dstUnpacked + '.new';
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+      fs.cpSync(srcUnpacked, tmp, { recursive: true });
+      if (fs.existsSync(dstUnpacked)) fs.rmSync(dstUnpacked, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
+      fs.renameSync(tmp, dstUnpacked);
+      console.log('[release:github] 已刷新 release/win-unpacked 为当前版本');
+    } catch (e) {
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+      console.warn('[release:github] 未刷新 release/win-unpacked（可能被占用，可关闭后手动替换）：' + e.message);
+    }
+  }
+  // 3) 删除 release/ 里旧版本安装包/便携版/blockmap/旧解包临时目录
+  const copied = new Set(keep);
+  let removedFiles = 0;
+  for (const name of fs.readdirSync(releaseDir)) {
+    if (copied.has(name) || name === 'win-unpacked') continue;
+    if (/^CoCraft-.*\.(exe|blockmap)$/i.test(name) || /^win-unpacked-old/i.test(name)) {
+      try { fs.rmSync(path.join(releaseDir, name), { recursive: true, force: true, maxRetries: 2, retryDelay: 200 }); removedFiles += 1; } catch (e) { console.warn('[release:github] 未能清理 release/' + name + '：' + e.message); }
+    }
+  }
+  // 4) 删除临时构建输出目录（release-v* / release-github*）与本地测试更新源 updates/
+  let removedDirs = 0;
+  for (const name of fs.readdirSync(ROOT)) {
+    if (name === 'release') continue;
+    if (!/^release-/.test(name) && name !== 'updates') continue;
+    try {
+      fs.rmSync(path.join(ROOT, name), { recursive: true, force: true, maxRetries: 3, retryDelay: 250 });
+      removedDirs += 1;
+      console.log('[release:github] 清理旧残留目录：' + name);
+    } catch (e) {
+      console.warn('[release:github] 未能清理 ' + name + '（文件被占用或权限不足，请手动删除）：' + e.message);
+    }
+  }
+  console.log(`[release:github] 本地清理完成：release/ 仅保留当前版本 ${version}（清除旧文件 ${removedFiles} 个、旧目录 ${removedDirs} 个）`);
+}
+
+/** GitHub 清理：只保留当前版本的 Release 与 tag，删除更早版本的 Release、资产和 tag */
+async function pruneOldReleases({ repo, token, keepTag }) {
+  try {
+    const list = await apiRequest({ urlPath: `/repos/${repo}/releases?per_page=100`, token });
+    if (list.status !== 200 || !Array.isArray(list.json)) {
+      console.warn(`[release:github] 读取旧 Release 失败（HTTP ${list.status}），跳过远端清理`);
+      return;
+    }
+    for (const r of list.json) {
+      if (!r || r.tag_name === keepTag) continue;
+      // eslint-disable-next-line no-await-in-loop
+      const del = await apiRequest({ method: 'DELETE', urlPath: `/repos/${repo}/releases/${r.id}`, token });
+      console.log(`[release:github] 清理旧 Release ${r.tag_name}（HTTP ${del.status}）`);
+      // eslint-disable-next-line no-await-in-loop
+      await apiRequest({ method: 'DELETE', urlPath: `/repos/${repo}/git/refs/tags/${encodeURIComponent(r.tag_name)}`, token });
+    }
+    const tags = await apiRequest({ urlPath: `/repos/${repo}/tags?per_page=100`, token });
+    if (tags.status === 200 && Array.isArray(tags.json)) {
+      for (const t of tags.json) {
+        if (!t || t.name === keepTag) continue;
+        // eslint-disable-next-line no-await-in-loop
+        const d = await apiRequest({ method: 'DELETE', urlPath: `/repos/${repo}/git/refs/tags/${encodeURIComponent(t.name)}`, token });
+        if (d.status < 300) console.log(`[release:github] 清理旧 tag ${t.name}`);
+      }
+    }
+  } catch (e) {
+    console.warn('[release:github] 远端旧 Release 清理失败（不影响本次发布）：' + ((e && e.message) || e));
+  }
+}
+
 (async () => {
   const token = arg('token') || process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   let repo = arg('repo') || process.env.GITHUB_REPO || process.env.GITHUB_REPOSITORY || '';
@@ -214,6 +308,12 @@ function parseLatestYml(text) {
     console.log('  固定更新源（软件「设置 → 更新 → 自定义更新源地址」）：' + feedUrl);
     console.log('  也可以直接填仓库链接：https://github.com/' + repo + '（软件会自动映射到上面的地址）');
     console.log('  本次上传：' + assets.map((a) => a.name).join('、'));
+
+    // 6) 清理旧版本残留：默认只保留当前版本；--no-clean 可跳过
+    if (!flag('no-clean')) {
+      cleanLocalResidue({ outDir, version, assetNames: assets.map((a) => a.name) });
+      await pruneOldReleases({ repo, token, keepTag: tag });
+    }
   } catch (e) {
     fail((e && e.message) || String(e));
   }

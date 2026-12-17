@@ -16,6 +16,7 @@
 - 设置页「接口地址」下方增加 OpenCode 网关说明。
 - 测试：新增 `electron/tests/opencode-session.test.cjs` 5 项（本地 mock 400→补头重试→成功、稳定 session 复用、强制带头、持续失败可读报错、Store 持久化），`npm test` 共 **68 项**。
 - 安装包：`CoCraft-Setup-0.4.1.exe` / `CoCraft-0.4.1-portable.exe`。
+- **发版自动清理旧版本残留**：`npm run release:github` 成功后自动只保留当前版本（`release/` 仅留当前安装版/便携版/blockmap/latest.yml 与当前 `win-unpacked`；删除 `release-v*`、`release-github*` 临时构建目录与 `updates/` 测试更新源；GitHub 上删除旧 Release、旧资产与旧 tag，只保留当前 tag）。`--no-clean` 可跳过清理；本地若文件被占用会打印提示，关闭占用程序后手动删除即可。
 
 ## v0.4.0 更新（行动选项 + 幕间成长）
 

@@ -197,6 +197,10 @@ async function pruneOldReleases({ repo, token, keepTag }) {
     const names = new Set(['latest.yml', ...listed]);
     const portableName = `CoCraft-${version}-portable.exe`;
     if (fs.existsSync(path.join(outDir, portableName))) names.add(portableName);
+    // 差异更新需要 blockmap；latest.yml 本身不列出它，必须一并上传
+    for (const name of [...names]) {
+      if (/\.exe$/i.test(name) && fs.existsSync(path.join(outDir, name + '.blockmap'))) names.add(name + '.blockmap');
+    }
     const assets = [];
     for (const name of names) {
       const fp = path.join(outDir, name);

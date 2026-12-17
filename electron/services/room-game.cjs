@@ -9,6 +9,7 @@ const dice = require('../engine/dice.cjs');
 const coc = require('../engine/coc.cjs');
 const fallback = require('../engine/fallback.cjs');
 const gm = require('./gm.cjs');
+const growth = require('../engine/growth.cjs');
 const P = require('../../shared/protocol.cjs');
 
 const clone = P.clone;
@@ -21,6 +22,18 @@ function normalizeScenario(src) {
     clues: (s.clues || []).map((c, j) => ({ ...c, id: c.id || `s${i + 1}c${j + 1}` })),
   }));
   return sc;
+}
+
+function cleanSuggestions(list) {
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    if (typeof raw !== 'string') continue;
+    const t = raw.replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 80 || out.includes(t)) continue;
+    out.push(t);
+    if (out.length >= 4) break;
+  }
+  return out;
 }
 
 function clueView(scenario, clue, sceneName) {
@@ -80,6 +93,8 @@ class RoomGame {
       handouts: [],
       log: [],
       suggestions: [],
+      interlude: null,
+      interludeLogMark: 0,
       turn: 0,
       finished: false,
       tokenUsage: { prompt: 0, completion: 0 },
@@ -89,7 +104,7 @@ class RoomGame {
     this.startedAt = Date.now();
     this.phase = 'playing';
     const entries = fallback.enterScene(session, sc, 0, { first: true, characters: participants.map((p) => p.character) });
-    session.suggestions = fallback.suggestionsFor(session, sc);
+    session.suggestions = cleanSuggestions(fallback.suggestionsFor(session, sc));
     this._appendLog(entries);
     return { entries, suggestions: session.suggestions, finished: false };
   }
@@ -121,8 +136,14 @@ class RoomGame {
       const entries = [fallback.newEntry('system', '本局已经结束。')];
       return { entries, suggestions: [], finished: true };
     }
+    if (s.interlude && s.interlude.status === 'pending') {
+      return { entries: [fallback.newEntry('system', '请先完成幕间成长结算，再继续行动。')], suggestions: [], finished: false };
+    }
+    if (s.interlude && s.interlude.status === 'done') s.interlude = null;
     if (this.thinking) this.thinking = null;
 
+    const prevSceneIndex = s.sceneIndex;
+    const prevFinished = !!s.finished;
     const actorEntry = fallback.newEntry('player', input, { playerId, name: actor.name });
     this.log.push(actorEntry);
     s.actorPlayerId = playerId;
@@ -159,8 +180,28 @@ class RoomGame {
     }
     entries.push(...out);
     s.log.push(...out);
-    s.suggestions = s.finished ? [] : (suggestions && suggestions.length ? suggestions.slice(0, 6) : fallback.suggestionsFor(s, s.scenario));
     this._appendLog(out);
+
+    // 幕间成长：进入下一幕或达成结局时开启待结算幕间
+    const advanced = s.sceneIndex > prevSceneIndex;
+    const finishedNow = !prevFinished && s.finished;
+    if (advanced || finishedNow) {
+      growth.createInterlude(s, this.scenario, {
+        completedSceneIndex: prevSceneIndex,
+        nextSceneIndex: finishedNow ? null : s.sceneIndex,
+        final: finishedNow,
+        logFrom: Number(s.interludeLogMark) || 0,
+        logEntries: this.log,
+      });
+      const mark = fallback.newEntry('system', '—— 幕间 · 成长结算 ——', { interlude: true });
+      entries.push(mark);
+      s.log.push(mark);
+      this._appendLog([mark]);
+    }
+
+    const pending = !!(s.interlude && s.interlude.status === 'pending');
+    const cleaned = cleanSuggestions(suggestions);
+    s.suggestions = pending || s.finished ? [] : (cleaned.length ? cleaned : cleanSuggestions(fallback.suggestionsFor(s, s.scenario)));
     return { entries, suggestions: s.suggestions, finished: s.finished, actionEntry: actorEntry };
   }
 
@@ -189,6 +230,12 @@ class RoomGame {
     const s = this.session;
     if (!s) throw new Error('游戏尚未开始');
     const kind = String(msg.kind || 'narrate');
+    if (s.interlude && s.interlude.status === 'pending' && kind !== 'rewind') {
+      throw new Error('请先完成幕间成长结算');
+    }
+    if (s.interlude && s.interlude.status === 'done' && kind !== 'rewind') s.interlude = null;
+    const prevSceneIndex = s.sceneIndex;
+    const prevFinished = !!s.finished;
     let entries = [];
     if (kind === 'narrate' || kind === 'npc') {
       const text = P.sanitizeText(msg.text, 2000);
@@ -228,13 +275,14 @@ class RoomGame {
       if (!next) throw new Error('已经是最后一幕');
       s.sceneIndex += 1;
       entries = fallback.enterScene(s, s.scenario, s.sceneIndex, { characters: this.participants().map((p) => p.character) });
-      s.suggestions = s.finished ? [] : fallback.suggestionsFor(s, s.scenario);
+      s.suggestions = cleanSuggestions(fallback.suggestionsFor(s, s.scenario));
       entries.push(fallback.newEntry('system', `进入下一幕：${next.name}`));
     } else if (kind === 'rewind') {
       if (s.sceneIndex <= 0) throw new Error('已经是第一幕');
       s.sceneIndex -= 1;
+      s.interlude = null;
       const sc = s.scenario.scenes[s.sceneIndex];
-      s.suggestions = fallback.suggestionsFor(s, s.scenario);
+      s.suggestions = cleanSuggestions(fallback.suggestionsFor(s, s.scenario));
       entries = [fallback.newEntry('system', `守密人将故事回退到：${sc.name}`)];
     } else if (kind === 'effect') {
       const target = this.findParticipant(msg.playerId) || this.participants().find((p) => p.name === msg.playerId);
@@ -264,7 +312,71 @@ class RoomGame {
       throw new Error('未知的守密人操作：' + kind);
     }
     this._appendLog(entries);
-    return { entries, suggestions: s.finished ? [] : s.suggestions || [], finished: s.finished };
+    // 推进/结局触发幕间（回退不触发）
+    const advanced = s.sceneIndex > prevSceneIndex;
+    const finishedNow = !prevFinished && s.finished;
+    if (kind !== 'rewind' && (advanced || finishedNow)) {
+      growth.createInterlude(s, this.scenario, {
+        completedSceneIndex: prevSceneIndex,
+        nextSceneIndex: finishedNow ? null : s.sceneIndex,
+        final: finishedNow,
+        logFrom: Number(s.interludeLogMark) || 0,
+        logEntries: this.log,
+      });
+      const mark = fallback.newEntry('system', '—— 幕间 · 成长结算 ——', { interlude: true });
+      entries.push(mark);
+      this._appendLog([mark]);
+    }
+    const pending = !!(s.interlude && s.interlude.status === 'pending');
+    s.suggestions = pending || s.finished ? [] : cleanSuggestions(s.suggestions);
+    return { entries, suggestions: s.suggestions, finished: s.finished };
+  }
+
+  /* ------------------------------ 幕间成长结算 ------------------------------ */
+
+  handleInterlude(playerId, mode, opts = {}) {
+    const s = this.session;
+    if (!s) throw new Error('游戏尚未开始');
+    const il = s.interlude;
+    if (!il || il.status !== 'pending') throw new Error('当前没有待结算的幕间');
+    const pid = String(playerId || '');
+    const actor = this.findParticipant(pid);
+    if (!actor || !il.byPlayer || !il.byPlayer[pid]) throw new Error('你不是本局调查员');
+    if (!il.pending.includes(pid)) throw new Error('你已经结算过本次幕间');
+    const m = mode === 'skip' ? 'skip' : 'roll';
+    const entries = [];
+    const first = growth.settleInterlude(s, { mode: m, actorPlayerId: pid, rng: opts.rng });
+    entries.push(...first.entries);
+
+    // 其余只剩离线成员时，由房主端自动按成长检定代结算，避免卡住房间
+    const offlineIds = new Set(Array.isArray(opts.offlineIds) ? opts.offlineIds.map(String) : []);
+    if (s.interlude && s.interlude.pending.length && s.interlude.pending.every((x) => offlineIds.has(String(x)))) {
+      for (const other of s.interlude.pending.slice()) {
+        const r = growth.settleInterlude(s, { mode: 'roll', actorPlayerId: other, rng: opts.rng });
+        entries.push(...r.entries);
+      }
+    }
+
+    s.log.push(...entries);
+    this._appendLog(entries);
+    const done = s.interlude && s.interlude.pending.length === 0;
+    if (done) {
+      s.interludeLogMark = this.log.length;
+      s.interlude.status = 'done';
+      // 保留 done 状态让最后结算的玩家也能看到本轮结果；下一次行动/守密人操作时清除
+      s.suggestions = [];
+    } else {
+      s.suggestions = [];
+    }
+    return {
+      entries,
+      suggestions: s.suggestions,
+      summary: first.summary,
+      done: !!done,
+      pending: done ? [] : (s.interlude ? s.interlude.pending.slice() : []),
+      settled: (il.settled || []).slice(),
+      finished: !!s.finished,
+    };
   }
 
   /* -------------------------------- 导出 -------------------------------- */
@@ -289,6 +401,7 @@ class RoomGame {
       else if (e.type === 'check' || e.type === 'dice') lines.push(`> ${e.text}`);
       else if (e.type === 'clue') lines.push(`> 【线索】${e.meta && e.meta.name ? e.meta.name + '：' : ''}${e.text}`);
       else if (e.type === 'item') lines.push(`> 【手头物件】${String(e.text).replace(/\n/g, ' / ')}`);
+      else if (e.type === 'growth') lines.push(`> ${String(e.text).replace(/\n/g, '\n> ')}`);
       else lines.push(`*${e.text}*`);
       lines.push('');
     }
@@ -310,7 +423,7 @@ class RoomGame {
     if (!s) {
       return {
         phase: this.phase, mode: this.mode, scenario, sceneIndex: 0, sceneName: '', scenesTotal: (sc.scenes || []).length,
-        turn: 0, cluesFound: [], clues: [], handouts: [], log: this.log, suggestions: [], finished: false,
+        turn: 0, cluesFound: [], clues: [], handouts: [], log: this.log, suggestions: [], interlude: null, finished: false,
         cluesTotal: (sc.scenes || []).reduce((n, x) => n + ((x.clues || []).length), 0), sceneCluesTotal: 0,
         tokenUsage: null, thinking: null, characters: {},
       };
@@ -339,7 +452,8 @@ class RoomGame {
       sceneCluesTotal: scene ? (scene.clues || []).length : 0,
       handouts: s.handouts || [],
       log: this.log,
-      suggestions: s.finished ? [] : s.suggestions || [],
+      suggestions: s.finished || s.interlude ? [] : (s.suggestions || []),
+      interlude: s.interlude || null,
       finished: !!s.finished,
       tokenUsage: s.tokenUsage || null,
       thinking: this.thinking,

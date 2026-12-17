@@ -62,5 +62,19 @@ export default function EntryView({ e, typing }: { e: any; typing?: any }) {
       </div>
     );
   }
+  if (e.type === 'growth') {
+    const lines = String(e.text || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
+    const head = (lines[0] || '【幕间成长】').replace(/^【幕间成长】\s*/, '');
+    return (
+      <div className="entry entry-growth">
+        <div className="growth-card">
+          <div className="growth-kicker"><Icon name="dice" size={13} /> 幕间成长 · {head}</div>
+          {(lines.length > 1 ? lines.slice(1) : ['本次幕间没有技能或休整变化。']).map((ln: string, i: number) => (
+            <p className="growth-line" key={i}>{ln}</p>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return <div className="entry entry-system">{e.text}</div>;
 }

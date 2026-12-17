@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const coc = require('../engine/coc.cjs');
 const fallback = require('../engine/fallback.cjs');
 const gm = require('./gm.cjs');
+const growth = require('../engine/growth.cjs');
 
 const uid = (p) => `${p}_${crypto.randomBytes(4).toString('hex')}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -11,7 +12,26 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 function findGame(store, id) {
   const g = store.data.games.find((x) => x.id === id);
   if (!g) throw new Error('找不到该存档（可能已被删除）');
+  // 旧存档字段兜底与建议补齐（不改变既有核心字段）
+  if (!('interlude' in g)) g.interlude = null;
+  if (!Number.isFinite(Number(g.interludeLogMark))) g.interludeLogMark = 0;
+  if (!g.finished && !(g.interlude && g.interlude.status === 'pending') && (!Array.isArray(g.suggestions) || !g.suggestions.length)) {
+    g.suggestions = fallback.suggestionsFor(g, g.scenario).slice(0, 4);
+  }
   return g;
+}
+
+/** 规范化选项列表：字符串、去重、去空白、最多 4 条 */
+function cleanOptions(list) {
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    if (typeof raw !== 'string') continue;
+    const t = raw.replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 80 || out.includes(t)) continue;
+    out.push(t);
+    if (out.length >= 4) break;
+  }
+  return out;
 }
 
 function createGame(store, { scenarioId, characterId }) {
@@ -49,6 +69,8 @@ function createGame(store, { scenarioId, characterId }) {
     handouts: [],
     log: [],
     suggestions: [],
+    interlude: null,
+    interludeLogMark: 0,
     turn: 0,
     finished: false,
     snapshots: [],
@@ -56,7 +78,7 @@ function createGame(store, { scenarioId, characterId }) {
   };
 
   session.log.push(...fallback.enterScene(session, sc, 0, { first: true }));
-  session.suggestions = fallback.suggestionsFor(session, sc);
+  session.suggestions = cleanOptions(fallback.suggestionsFor(session, sc));
   store.data.games.unshift(session);
   if (store.data.games.length > 30) store.data.games.length = 30;
   store.save();
@@ -76,6 +98,8 @@ function pushSnapshot(session) {
       finished: session.finished,
       logLength: session.log.length,
       suggestions: [...(session.suggestions || [])],
+      interlude: clone(session.interlude),
+      interludeLogMark: Number(session.interludeLogMark) || 0,
     },
   });
   if (session.snapshots.length > 40) session.snapshots.splice(0, session.snapshots.length - 40);
@@ -91,7 +115,10 @@ async function act(store, { gameId, text, apiKey, hasKey }) {
   if (!input) throw new Error('请输入行动描述');
   if (input.length > 2000) throw new Error('单次行动描述请控制在 2000 字以内');
   if (session.finished) return session;
+  if (session.interlude && session.interlude.status === 'pending') throw new Error('请先完成幕间成长结算');
 
+  const prevSceneIndex = session.sceneIndex;
+  const prevFinished = !!session.finished;
   pushSnapshot(session);
   session.log.push(fallback.newEntry('player', input));
   session.turn += 1;
@@ -122,10 +149,52 @@ async function act(store, { gameId, text, apiKey, hasKey }) {
   }
 
   session.log.push(...entries);
-  session.suggestions = session.finished ? [] : suggestions && suggestions.length ? suggestions.slice(0, 6) : fallback.suggestionsFor(session, session.scenario);
+
+  // 幕间成长：进入下一幕或达成结局时开启待结算幕间（不阻断换幕/结局本身）
+  const advanced = session.sceneIndex > prevSceneIndex;
+  const finishedNow = !prevFinished && session.finished;
+  if ((advanced || finishedNow) && !(session.interlude && session.interlude.status === 'pending')) {
+    growth.createInterlude(session, session.scenario, {
+      completedSceneIndex: prevSceneIndex,
+      nextSceneIndex: finishedNow ? null : session.sceneIndex,
+      final: finishedNow,
+      logFrom: Number(session.interludeLogMark) || 0,
+      logEntries: session.log,
+    });
+    session.log.push(fallback.newEntry('system', '—— 幕间 · 成长结算 ——', { interlude: true }));
+  }
+
+  const pending = !!(session.interlude && session.interlude.status === 'pending');
+  const cleaned = cleanOptions(suggestions);
+  session.suggestions = pending || session.finished ? [] : (cleaned.length ? cleaned : cleanOptions(fallback.suggestionsFor(session, session.scenario)));
   session.updatedAt = Date.now();
   store.save();
   return session;
+}
+
+/** 结算幕间（单机）：退掉 pending 门禁、写日志、可选写回角色卡、重算选项 */
+function settleInterlude(store, { gameId, mode, saveToSheet } = {}) {
+  const session = findGame(store, gameId);
+  const il = session.interlude;
+  if (!il || il.status !== 'pending') throw new Error('当前没有待结算的幕间');
+  const m = mode === 'skip' ? 'skip' : 'roll';
+  const r = growth.settleInterlude(session, { mode: m });
+  session.log.push(...r.entries);
+  session.interludeLogMark = session.log.length;
+  session.interlude = null;
+  if (m === 'roll' && saveToSheet !== false) {
+    const card = (store.data.characters || []).find((c) => c.id === session.characterId);
+    if (card && session.character) {
+      card.skills = clone(session.character.skills);
+      card.hp = session.character.hp;
+      card.san = session.character.san;
+      card.mp = session.character.mp;
+    }
+  }
+  session.suggestions = session.finished ? [] : cleanOptions(fallback.suggestionsFor(session, session.scenario));
+  session.updatedAt = Date.now();
+  store.save();
+  return { session, summary: r.summary };
 }
 
 /** 回退到上一次行动之前（时光机） */
@@ -137,9 +206,11 @@ function rewind(store, gameId) {
   session.cluesFound = [...snap.state.cluesFound];
   session.character = clone(snap.state.character);
   session.finished = snap.state.finished;
+  session.interlude = snap.state.interlude ? clone(snap.state.interlude) : null;
+  session.interludeLogMark = Number.isFinite(Number(snap.state.interludeLogMark)) ? Number(snap.state.interludeLogMark) : 0;
   session.log = session.log.slice(0, snap.state.logLength);
   session.turn = snap.turn;
-  session.suggestions = snap.state.finished ? [] : (snap.state.suggestions && snap.state.suggestions.length ? [...snap.state.suggestions] : fallback.suggestionsFor(session, session.scenario));
+  session.suggestions = snap.state.finished || (session.interlude && session.interlude.status === 'pending') ? [] : (snap.state.suggestions && snap.state.suggestions.length ? [...snap.state.suggestions].slice(0, 4) : cleanOptions(fallback.suggestionsFor(session, session.scenario)));
   session.updatedAt = Date.now();
   store.save();
   return { ok: true, session, message: `已回退到${snap.label}` };
@@ -189,10 +260,11 @@ function exportMarkdown(session) {
     else if (e.type === 'check') lines.push(`> ${e.text}`);
     else if (e.type === 'clue') lines.push(`> 【线索】${e.meta && e.meta.name ? e.meta.name + '：' : ''}${e.text}`);
     else if (e.type === 'item') lines.push(`> 【手头物件】${e.text.replace(/\n/g, ' / ')}`);
+    else if (e.type === 'growth') lines.push(`> ${String(e.text).replace(/\n/g, '\n> ')}`);
     else lines.push(`*${e.text}*`);
     lines.push('');
   }
   return lines.join('\n');
 }
 
-module.exports = { createGame, act, rewind, deleteGame, listGames, exportMarkdown, findGame };
+module.exports = { createGame, act, rewind, deleteGame, listGames, exportMarkdown, findGame, settleInterlude, cleanOptions };

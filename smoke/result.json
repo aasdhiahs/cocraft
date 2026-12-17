@@ -29,7 +29,7 @@
       "name": "settings-update",
       "ok": true,
       "info": {
-        "currentVersion": "0.3.0",
+        "currentVersion": "0.3.1",
         "status": "idle",
         "portable": false,
         "canInstall": false,
@@ -41,7 +41,7 @@
       "name": "create-game",
       "ok": true,
       "info": {
-        "gameId": "game_c48cf2c5",
+        "gameId": "game_5737200c",
         "logLen": 2
       }
     },
@@ -57,7 +57,7 @@
         "turn": 1,
         "clues": 0,
         "lastTwo": [
-          "check:【侦查检定·常规】d100 = 89 / 技能 70 → 失败",
+          "check:【侦查检定·常规】d100 = 71 / 技能 70 → 失败",
           "gm:你看得不够真切。雾气、霉味和心跳声一起干扰着你。（本幕还剩 3 条线索没有发现，可以"
         ]
       }
@@ -77,13 +77,50 @@
         "ok": true,
         "sceneIndex": 0,
         "turn": 1,
-        "logLen": 5
+        "logLen": 5,
+        "interlude": null
       }
     },
     {
       "name": "relaunch-play",
       "ok": true,
       "info": "ok"
+    },
+    {
+      "name": "options-click",
+      "ok": true,
+      "info": {
+        "count": 4,
+        "filled": "用【侦查】查看码头的木桩",
+        "clicked": true,
+        "turnBefore": 1,
+        "turn": 2,
+        "optionsAfter": 4
+      }
+    },
+    {
+      "name": "interlude-ui-open",
+      "ok": true,
+      "info": {
+        "hasModal": true,
+        "optionsHidden": true,
+        "title": "幕间 · 成长结算"
+      }
+    },
+    {
+      "name": "interlude-ui-settle",
+      "ok": true,
+      "info": {
+        "clicked": true,
+        "resultShown": true,
+        "continued": true,
+        "interludeCleared": true,
+        "hasGrowth": true,
+        "sceneIndex": 1,
+        "suggestions": 4,
+        "modalGone": true,
+        "optionsAfter": 4
+      }
     },
     {
       "name": "library-filter",
@@ -99,9 +136,9 @@
       "name": "room-create",
       "ok": true,
       "info": {
-        "roomCode": "550590",
+        "roomCode": "279849",
         "port": 7799,
-        "domCode": "550590",
+        "domCode": "279849",
         "isHostJoined": true
       }
     },
@@ -109,7 +146,7 @@
       "name": "room-guest-join",
       "ok": true,
       "info": {
-        "playerId": "p_0f6d8aab",
+        "playerId": "p_6f76ebf0",
         "members": 2,
         "domSeen": true
       }
@@ -140,6 +177,17 @@
         "clues": 1,
         "hasCheck": true,
         "moreEvents": 13
+      }
+    },
+    {
+      "name": "room-interlude",
+      "ok": true,
+      "info": {
+        "pending": 2,
+        "hostClicked": true,
+        "done": "done",
+        "cont": true,
+        "hasGrowth": true
       }
     },
     {

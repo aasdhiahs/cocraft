@@ -226,32 +226,52 @@ ${foundText}
 ${recent || '（开局）'}
 
 # 输出格式（最终回复）
-旁白正文若干段 →（如有 NPC 台词，单独成段）→ 最后另起一段：
+旁白正文若干段 →（如有 NPC 台词，单独成段）→ 最后另起一段，必须给出 3 条（2–4 条）可直接执行的行动选项：
 **你们可以尝试：**
 1. ……
 2. ……
 3. ……
-（2–4 条短选项，只是建议，玩家也可以自由行动）
+选项要求：每条是一句完整、具体、可执行的中文行动（6–30 字），玩家点击后会原样作为下一次行动提交；紧扣当前场景、刚发生的事与尚未调查的方向；不要写引号、括号说明或“可以……”式解释；不要直接写出未发现线索的名称/揭示文本，也不要写技能机制术语；同一轮彼此不同，其中至少 1 条是探索/互动类，场景允许时可含 1 条推进/休息类。若本轮已调用 finish_game 结束故事，可省略选项。
 不要再输出“状态栏”“检定公式堆砌”或任何系统提示内容。`;
 }
 
+/**
+ * 解析 AI 旁白末尾的选项块（以最后一个独立标题行为准）：
+ * 支持 **你们可以尝试：**、你可以尝试：、接下来可以：、可选行动：、行动选项： 等；
+ * 剥掉编号/项目符号/粗体，过滤说明行、过短/过长项、去重，最多 4 条；有效选项不足 2 条时按未解析处理。
+ */
 function splitSuggestions(text) {
   const raw = String(text || '').trim();
-  const idx = raw.search(/你们可以尝试|可以尝试|可选行动/);
-  if (idx < 0) return { body: raw, suggestions: [] };
-  const after = raw.slice(idx);
-  const nl = after.indexOf('\n');
-  if (nl < 0) return { body: raw, suggestions: [] };
-  const body = raw.slice(0, idx).replace(/[\s*：:]+$/, '').trim();
-  const tail = after.slice(nl + 1);
-  const lines = tail
-    .split(/\n+/)
-    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.、)）])\s*/, '').replace(/\*\*/g, '').trim())
-    .filter(Boolean)
-    .slice(0, 5)
-    .filter((s) => s.length <= 70);
-  if (!lines.length) return { body: raw, suggestions: [] };
-  return { body: body || raw, suggestions: lines };
+  if (!raw) return { body: raw, suggestions: [] };
+  const lines = raw.split(/\r?\n/);
+  const headerRe = /^\s*(?:#{1,4}\s*|>\s*)?[*_~`]*\s*(?:你们|你|大家|接下来|现在)?\s*(?:可以尝试|可尝试|可选行动|行动选项|行动建议|下一步行动)\s*(?:如下)?\s*[：:]?\s*[*_~`]*\s*$/;
+  let hi = -1;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (headerRe.test(lines[i])) { hi = i; break; }
+  }
+  if (hi < 0) return { body: raw, suggestions: [] };
+  const body = lines.slice(0, hi).join('\n')
+    .replace(/(?:^|\n)\s*(?:-{3,}|\*{3,}|_{3,})\s*$/, '')
+    .replace(/\s+$/, '')
+    .trim();
+  const out = [];
+  for (const line of lines.slice(hi + 1)) {
+    let s = line.trim();
+    if (!s) continue;
+    if (/^[（(【\[].*(?:自由行动|也可以|可自由|注|说明|提示).*[）)】\]]$/.test(s)) continue;
+    if (/^[（(【\[]?(?:注|说明|提示)[：:]/.test(s)) continue;
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(s)) continue;
+    s = s.replace(/^(?:>|[-*•·]|\d+\s*[.、)）]|[①-⑩]|[(（]\d+[)）])\s*/, '');
+    s = s.replace(/^[*_~`"'“”‘’]+|[*_~`"'“”‘’]+$/g, '').trim();
+    if (!s) continue;
+    const len = Array.from(s).length;
+    if (len < 2 || len > 60) continue;
+    if (/[：:]$/.test(s) && len <= 12) continue;
+    if (!out.includes(s)) out.push(s);
+    if (out.length >= 4) break;
+  }
+  if (out.length < 2) return { body: body || raw, suggestions: [] };
+  return { body: body || raw, suggestions: out };
 }
 
 /** 执行一次 AI 发起的工具调用（确定性引擎在此收口） */

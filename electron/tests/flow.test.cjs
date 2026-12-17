@@ -41,8 +41,12 @@ test('离线模板守秘：通关内置示例《雾屿灯塔》（拔网线可�
     // 线索收集齐全后给出推进建议
     const lastCheckClue = session.log.filter((e) => e.type === 'clue').length;
     assert.ok(lastCheckClue >= sceneIdx * 3 + scene.clues.length - 1);
-    // 推进到下一幕 / 结局
+    // 推进到下一幕 / 结局（v0.4：换幕/结局后进入幕间成长，结算完才能继续本轮行动）
     session = await games.act(store, { gameId: g.id, text: session.suggestions[0] || '走到最后', apiKey: null, hasKey: false });
+    assert.ok(session.interlude && session.interlude.status === 'pending', '换幕/结局后应进入待结算幕间');
+    await games.settleInterlude(store, { gameId: g.id, mode: 'skip', saveToSheet: false });
+    session = games.findGame(store, g.id);
+    assert.equal(session.interlude, null);
   }
   assert.equal(session.finished, true, '三幕结束后应到达结局');
   assert.equal(session.cluesFound.length, 9, '内置示例共 9 条线索');

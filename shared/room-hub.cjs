@@ -271,6 +271,13 @@ class RoomHub {
         this.onGameIntent(room.code, clientId, member.playerId, { t: 'room:act', text });
         return;
       }
+      case 'room:interlude': {
+        if (room.phase !== 'playing') return this.err(clientId, 'BAD_STATE');
+        if (member.isGM) return this.err(clientId, 'BAD_STATE');
+        const mode = msg.mode === 'skip' ? 'skip' : 'roll';
+        this.onGameIntent(room.code, clientId, member.playerId, { t: 'room:interlude', mode });
+        return;
+      }
       case 'room:dice': {
         if (room.phase !== 'playing') return this.err(clientId, 'BAD_STATE');
         const expr = P.sanitizeText(msg.expr || '1d100', 40).replace(/\n/g, ' ') || '1d100';

@@ -57,17 +57,47 @@ function allCluesFound(session, scene) {
   return findUnfound(session, scene).length === 0;
 }
 
+/**
+ * 每回合 2–4 条可直接提交的行动选项（进行中必须非空，结束返回 []）：
+ * - 未发现线索只使用玩家可见的 skill / hint，绝不拼接线索 name / 揭示 text；
+ * - 保持原有可被 act 正确承接的写法：`用【技能】提示`、`前往下一幕：…`、`走到最后`；
+ * - 单条最多 32 字，去重，最多 4 条。
+ */
 function suggestionsFor(session, scenario) {
-  if (session.finished) return [];
-  const scene = scenario.scenes[session.sceneIndex];
+  if (!session || session.finished) return [];
+  const scenes = scenario && Array.isArray(scenario.scenes) ? scenario.scenes : [];
+  const scene = scenes[session.sceneIndex];
   if (!scene) return [];
+  const out = [];
+  const push = (raw) => {
+    const text = Array.from(String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim()).slice(0, 32).join('');
+    if (text && !out.includes(text)) out.push(text);
+  };
   const unfound = findUnfound(session, scene);
-  if (unfound.length) {
-    return unfound.slice(0, 4).map((c) => `用【${c.skill || '侦查'}】${c.hint || '调查' + c.name}`);
+  for (const c of unfound.slice(0, 3)) {
+    const skill = c.skill || '侦查';
+    const prefix = `用【${skill}】`;
+    const remain = Math.max(4, 32 - Array.from(prefix).length);
+    const hint = Array.from(String(c.hint || `调查${c.name || '周围'}`).replace(/\s+/g, ' ').trim()).slice(0, remain).join('');
+    push(prefix + hint);
   }
-  const next = scenario.scenes[session.sceneIndex + 1];
-  if (next) return [`前往下一幕：${next.name.replace(/^第.+?幕\s*[·・]?\s*/, '')}`];
-  return [FINISH_HINT];
+  const next = scenes[session.sceneIndex + 1];
+  if (next) {
+    push(`前往下一幕：${String(next.name || '').replace(/^第.+?幕\s*[·・]?\s*/, '')}`);
+  } else {
+    push(FINISH_HINT);
+  }
+  const fillers = [
+    '用【侦查】再仔细检查一遍周围',
+    '停下来整理一下目前的线索',
+    '和身边的人交换一下看法',
+    '用【聆听】安静听一会儿四周的动静',
+  ];
+  for (const f of fillers) {
+    if (out.length >= 3) break;
+    push(f);
+  }
+  return out.slice(0, 4);
 }
 
 const SAN_LOSS_FLAVOR = [

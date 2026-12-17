@@ -1,10 +1,18 @@
-# CoCraft · AI 守密人跑团台（Windows 桌面版）v0.3.1
+# CoCraft · AI 守密人跑团台（Windows 桌面版）v0.4.0
 
 > 一个装完即用、双击就开团的 **CoC 7th（克苏鲁的呼唤第 7 版）** 跑团软件：39 部模组的公开简介已全部爬进入库，选好就能开团；也可以导入自己的正文、自建剧本、让 AI 或离线模板守秘把团带完。所有剧本、角色卡与存档只保存在本机。
 
 ![首页](smoke/01-home.png)
 
 ---
+
+## v0.4.0 更新（行动选项 + 幕间成长）
+
+- **每回合行动选项可直接点击发送**：进行中每回合给出 2–4 条完整可执行的行动选项（AI 守密人固定要求 3 条并强化解析容错；本地模板守秘保证 2–4 条且每条都能被规则引擎承接）。**点主按钮 = 直接作为本轮行动提交**；每条右侧铅笔按钮 = 只填入输入框供修改。联机行动模式同样可用，选项中不出现未发现线索名称/揭示文本。旧存档缺选项自动补齐。
+- **幕间成长机制**：进入下一幕前与结局后弹出「幕间 · 成长结算」——统计本幕**成功使用过的技能**（同技能去重），逐项做 CoC 成长检定（d100 > 当前值或 >95 → 成长 1d10，上限 99，写回技能表、基础技能自动补入）；同时休整：HP +1d3（不超上限，HP≤0 不自动恢复）、SAN +1d3（上限 99−神话技能）、MP 回满。单机可勾选「同时写回我的角色卡」（默认勾选）；联机每位玩家各自结算自己的角色，离线队友由房主端自动代结算；待结算期间禁止行动，结算后恢复下一幕选项；回溯上一轮会把幕间/成长/恢复一并撤销；成长结果写入日志卡片并包含在 Markdown 导出中。
+- **防剧透与联机同步**：新增 `room:interlude` 客户端消息与 `games:interlude` 本地 IPC；宾客只拿到公开进度与**本人**的 ticks/结果，他人 ticks、完整前后值、骰点与技能表不下发；`done` 状态保留结果给最后结算的玩家，下一次行动/守密人操作或回退时清除。公开 `growth` 日志条目只含技能名/是否成长/成长值与休整增量，不写技能绝对值。
+- **测试与文档**：新增 `electron/tests/growth-options.test.cjs` 14 项，`npm test` 共 **63 项**；`npm run smoke` **16 步**（新增选项点击、幕间弹层、结算结果），`COCRAFT_SMOKE_ROOM=1 npm run smoke` **25 步**（新增联机幕间：房主与脚本玩家分别结算→done→继续），截图见 `smoke/18-interlude-modal.png`、`smoke/19-interlude-result.png`、`smoke/20-option-click.png`、`smoke/21-room-interlude.png`。规则、数据与投影清单见 `docs/M3-选项与成长.md`。
+- 安装包：`CoCraft-Setup-0.4.0.exe` / `CoCraft-0.4.0-portable.exe`。
 
 ## v0.3.1 更新（GitHub Releases 更新源）
 
@@ -81,7 +89,7 @@
 
 ## 安装与运行
 
-1. 运行 `release/CoCraft-Setup-0.3.1.exe`（NSIS 安装，可选目录、建快捷方式），或直接双击 `release/CoCraft-0.3.1-portable.exe` 绿色运行。
+1. 运行 `release/CoCraft-Setup-0.4.0.exe`（NSIS 安装，可选目录、建快捷方式），或直接双击 `release/CoCraft-0.4.0-portable.exe` 绿色运行。
 2. 首次启动写入本地种子：39 部模组元数据 + 39 个简介剧本 + 内置示例《雾屿灯塔》+ 调查员「林默」，共 40 个可玩剧本，离线即可开团。
 
 > 安装包未签名，Windows SmartScreen 可能提示「已保护你的电脑」：点「更多信息 → 仍要运行」。介意的话可用自己的证书重签（`CSC_LINK` / `CSC_KEY_PASSWORD` 后 `npm run dist`）。
@@ -121,12 +129,12 @@ cocraft/
 │  ├─ builtin.cjs               内置示例《雾屿灯塔》与角色「林默」
 │  ├─ seed-modules.json         39 部模组元数据（脚本生成）
 │  ├─ seed-scenarios.json       39 个模组简介剧本（脚本生成）
-│  ├─ engine/                   dice.cjs 骰子 / coc.cjs 规则 / fallback.cjs 离线模板守秘
+│  ├─ engine/                   dice.cjs 骰子 / coc.cjs 规则 / fallback.cjs 离线模板守秘 / growth.cjs 幕间成长
 │  ├─ services/                 llm.cjs / gm.cjs（AI 守密人）/ games.cjs / room-game.cjs（多人房间状态机）/ scenario-gen.cjs / modules.cjs / updater.cjs（远程更新）
-│  └─ tests/                    49 项 node:test 单测（含 updater 20 项、room 12 项）
+│  └─ tests/                    63 项 node:test 单测（含 updater 20 项、room 12 项、growth-options 14 项）
 ├─ src/                         渲染进程（React 19 + TS + Vite 8）
 │  ├─ theme.css                 新主题（暖褐台灯配色）
-│  ├─ components/               Icon.tsx / HeroArt.tsx / play/（EntryView、CharacterPanel、ClueBoard）
+│  ├─ components/               Icon.tsx / HeroArt.tsx / play/（EntryView、CharacterPanel、ClueBoard、OptionChips、InterludePanel）
 │  ├─ pages/                    Home / Library / Workshop / Characters / Multiplayer / RoomPlay / Settings / Play
 │  ├─ room-client.ts            联机 WebSocket 客户端（重连退避 + lastSeq 去重补发）
 │  └─ api.ts
@@ -135,6 +143,7 @@ cocraft/
 ├─ scripts/serve-updates.cjs    零依赖本地更新源（测试用，127.0.0.1:9000）
 ├─ scripts/e2e-update.cjs       真实 electron-updater 端到端验证脚本（CDP 驱动）
 ├─ docs/M2-联机设计.md          联机架构、时序、消息表、投影清单
+├─ docs/M3-选项与成长.md        行动选项与幕间成长规则、数据结构、协议/投影、验收
 ├─ docs/发布与更新.md           更新源目录结构、发布步骤、本地测试源与排查
 ├─ docs/updates-e2e/            0.3.0→0.3.1 实测截图与结果（可用/校验失败/便携版）
 ├─ docs/发布与更新.md           更新源目录结构、发布步骤、本地测试源与排查
@@ -152,21 +161,22 @@ cocraft/
 ```bash
 npm install          # 国内可加 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
 npm run dev          # Vite(5173) + Electron 窗口
-npm test             # 49 项测试（引擎 9 / 流程 5 / AI 守密人 3 / 远程更新 20 / 联机 12）
-npm run smoke        # 构建 + Electron 冒烟（13 步：页面渲染/更新面板/开局/检定/换幕/回退/重载/搜索）
-COCRAFT_SMOKE_ROOM=1 npm run smoke   # 额外 8 步联机冒烟（建房→脚本玩家加入→准备→开始→行动→离线→重连）
+npm test             # 63 项测试（引擎 9 / 流程 5 / AI 守密人 3 / 远程更新 20 / 联机 12 / 选项与成长 14）
+npm run smoke        # 构建 + Electron 冒烟（16 步：页面/更新面板/开局/检定/换幕/回退/重载/选项点击/幕间弹层与结算/搜索）
+COCRAFT_SMOKE_ROOM=1 npm run smoke   # 完整 25 步（额外 9 步联机：建房→脚本玩家加入→准备→开始→行动→幕间结算→离线→重连）
 npm run seed         # 重新抓取 39 部模组元数据与简介（约 1 分钟）
-npm run dist         # 打包 release/CoCraft-Setup-0.3.1.exe + portable + latest.yml
+npm run dist         # 打包 release/CoCraft-Setup-0.4.0.exe + portable + latest.yml
 ```
 
 - 终端若带 `ELECTRON_RUN_AS_NODE=1`（部分 IDE 自带终端），启动前 `env -u ELECTRON_RUN_AS_NODE`，否则 Electron 会以纯 Node 运行。
 - 冒烟模式使用临时数据/用户目录（`%TEMP%/cocraft-smoke*`），不碰正式数据；`COCRAFT_SMOKE_CRAWL=1 npm run smoke` 会额外真实调用一次「重新爬取全部简介」。
 - 打包镜像：`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`、`ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`。
 
-### 测试覆盖（`npm test`，49 项）
+### 测试覆盖（`npm test`，63 项）
 
 - 规则引擎（9）：`4d6k3`/`2d6+2`/`1d6+1d4-1`、`rollD100` 奖励惩罚与 `00+0=100`、大成功/极难/困难/常规/失败/大失败全边界、难度门槛、技能值来源、派生属性、理智检定与大失败、单次损失≥5、默认技能与随机属性范围。
 - 流程（5）：离线模板守秘通关《雾屿灯塔》（9 线索、两次入场 SAN、结局、持久化）、线索未齐时被拦下与「坚持离开」、本地模板生成 3 幕剧本并开局检定、Markdown 按幕切分与 JSON 归一化、模组简介正文提取（去标签/切下载链接）与 39 份种子无残留校验。
+- 选项与成长（14）：多格式选项解析/过滤/不足 2 条回退；模板守秘进行中 2–4 条、≤32 字、无未发现线索名/揭示文本且每条可直发；AI 漏选项回退与超量截断；collectTicks 只记成功技能并去重/按 actor 归属；roll/skip 成长与休整上限（HP≤0 阻断、SAN 上限 99−神话、MP 回满、基础技能补入）；单机换幕/终幕幕间门禁→结算→写回角色卡→导出→回溯撤销；联机 pending/done、行动门禁、每人独立结算、离线代结算、终幕 final、人类守密人推进与回退、Hub 校验转发；宾客投影不含 byPlayer/他人 ticks/技能数值；旧存档字段与选项兜底。
 - AI 守密人（3）：建议行动解析；本地 mock OpenAI 服务验证 tools 请求、技能检定回填真实引擎结果、reveal_clue 记账、日志顺序与建议解析、token 统计；模型 HTTP 500 自动降级到离线模板守秘。
 - 联机（12）：协议/房间码/昵称/宾客投影物理删除秘密；直连创建→加入→准备→开始→行动事件序列 action→check→gm→clue 与 seq 严格递增、非行动者不被扣血、技能仅本人/房主可见；踢人/移交房主/迟到者 ROOM_STARTED；混入秘密的投影断言；BAD_CODE/ROOM_NOT_FOUND/ROOM_FULL/TOO_LARGE/NOT_HOST 与 5 次错码限流；lastSeq 重连只补发缺失事件、缺口过大回全量 state、原身份回座；人类守密人 GM 全套操作；多角色引擎与 AI GM `actor` 闭环（只影响目标调查员）；中继模式转发等价、seq 递增、投影与聊天广播。
 - 远程更新（20）：版本比较（数值 semver / 不降级 / v 前缀 / 忽略预发布）、状态机（checking→available→downloading→downloaded 与检查失败/下载中断/校验失败分支）、`autoDownload=false` 与安装门禁（未下载/开发模式拒绝）、静默检查 24 小时节流与忽略版本重新提醒、feed 校验（https 与回环例外）及优先级与持久化、便携版 latest.yml 解析/非 2xx/超时/跨源拒绝；GitHub 仓库链接→releases/latest/download/ 映射与便携版取源、环境变量同样生效。
@@ -188,3 +198,4 @@ npm run dist         # 打包 release/CoCraft-Setup-0.3.1.exe + portable + lates
 - 离线模板守秘按「线索 + 技能」推进：只有简介、尚未补充线索的模组简介剧本在离线模式下仅能走完序幕与结局性旁白；配了 AI 守密人才能自由主持。
 - 封面图联网从原站加载（带 Referer），离线时退回首字占位图；评分/封面来自列表页公开卡片（19/39 有数据）。
 - 未签名安装包会触发 SmartScreen；自动更新只支持 NSIS 安装版，便携版仅提示手动下载；窗口最小 1100×700。
+- 幕间成长：联机只更新本局会话角色、不写回玩家本机角色卡；人类守密人模式的行动选项由本地模板按场景/线索生成（无 AI 生成选项）；联机幕间结算完成后保留 `done` 状态到下一次行动/守密人操作才清除（期间不显示选项）。

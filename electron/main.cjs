@@ -497,6 +497,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('games:rewind', (_e, gameId) => games.rewind(store, gameId));
+  ipcMain.handle('games:interlude', (_e, payload = {}) => games.settleInterlude(store, { gameId: payload.gameId, mode: payload.mode, saveToSheet: payload.saveToSheet }));
   ipcMain.handle('games:delete', (_e, gameId) => games.deleteGame(store, gameId));
 
   ipcMain.handle('games:exportLog', async (_e, gameId) => {
@@ -702,6 +703,15 @@ async function handleRoomIntent(roomCode, clientId, playerId, msg, opts = {}) {
       for (const e of r.entries) pub(e);
       pub({ type: 'suggestions', suggestions: r.suggestions || [] });
       if (r.finished) pub({ type: 'finished' });
+      sync();
+      return;
+    }
+    if (msg.t === 'room:interlude') {
+      const members = hub.getMembers(roomCode);
+      const offlineIds = members.filter((m) => m.online === false).map((m) => m.playerId);
+      const r = game.handleInterlude(playerId, msg.mode, { offlineIds });
+      for (const e of r.entries) pub(e);
+      pub({ type: 'suggestions', suggestions: r.suggestions || [] });
       sync();
       return;
     }
@@ -1023,6 +1033,11 @@ async function runSmoke(win) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const js = (code) => win.webContents.executeJavaScript(code, true);
   const shot = async (name) => {
+    try {
+      // 触发一次合成器重绘，避免后台窗口截到上一帧
+      await win.webContents.executeJavaScript("(function(){ const el = document.body; const old = el.style.filter; el.style.filter = 'brightness(0.998)'; return new Promise((r) => setTimeout(() => { el.style.filter = old; requestAnimationFrame(() => requestAnimationFrame(() => r(true))); }, 200)); })()", true);
+    } catch (_) { /* ignore */ }
+    await new Promise((r) => setTimeout(r, 120));
     const img = await win.webContents.capturePage();
     fs.writeFileSync(path.join(outDir, name + '.png'), img.toPNG());
   };
@@ -1099,13 +1114,66 @@ async function runSmoke(win) {
   });
   await step('rewind', async () => {
     const r = games.rewind(store, gameId);
-    return { ok: r.ok, sceneIndex: r.session.sceneIndex, turn: r.session.turn, logLen: r.session.log.length };
+    await js('window.__cocraftRefreshPlay && window.__cocraftRefreshPlay()');
+    await wait(450);
+    return { ok: r.ok, sceneIndex: r.session.sceneIndex, turn: r.session.turn, logLen: r.session.log.length, interlude: r.session.interlude };
   });
   await step('relaunch-play', async () => {
     await nav('play', gameId);
     await wait(900);
     await shot('09-play-after-rewind');
     return 'ok';
+  });
+  await step('options-click', async () => {
+    const count = await js(`document.querySelectorAll('.option-btn').length`);
+    const filled = await js(`(function(){ const e=document.querySelector('.option-edit'); if(!e) return ''; e.click(); return new Promise((r)=>setTimeout(()=>{ const ta=document.querySelector('.composer-input'); r(ta ? ta.value : ''); }, 260)); })()`);
+    const turnBefore = await js(`window.api.invoke('games:get', ${JSON.stringify(gameId)}).then((s) => s.turn)`);
+    const clicked = await js(`(function(){ const b=document.querySelector('.option-btn'); if(!b||b.disabled) return false; b.click(); return true; })()`);
+    let turn = turnBefore;
+    for (let i = 0; i < 50; i += 1) {
+      await wait(160);
+      turn = await js(`window.api.invoke('games:get', ${JSON.stringify(gameId)}).then((s) => s.turn)`);
+      if (turn > turnBefore) break;
+    }
+    await wait(500);
+    await shot('20-option-click');
+    return { count, filled, clicked, turnBefore, turn, optionsAfter: await js(`document.querySelectorAll('.option-btn').length`) };
+  });
+  await step('interlude-ui-open', async () => {
+    await js(`window.api.invoke('games:act', { gameId: ${JSON.stringify(gameId)}, text: '坚持离开，前往下一幕' })`);
+    await js(`window.__cocraftRefreshPlay && window.__cocraftRefreshPlay()`);
+    let hasModal = false;
+    for (let i = 0; i < 50; i += 1) {
+      await wait(160);
+      hasModal = await js(`!!document.querySelector('.interlude-card')`);
+      if (hasModal) break;
+    }
+    await wait(350);
+    await shot('18-interlude-modal');
+    return { hasModal, optionsHidden: await js(`!document.querySelector('.option-btn')`), title: await js(`(document.querySelector('.interlude-title') || {}).textContent || ''`) };
+  });
+  await step('interlude-ui-settle', async () => {
+    const clicked = await js(`(function(){ const b=document.querySelector('.interlude-card .btn.primary'); if(!b||b.disabled) return false; b.click(); return true; })()`);
+    let resultShown = false;
+    for (let i = 0; i < 60; i += 1) {
+      await wait(160);
+      resultShown = await js(`(function(){ const card=document.querySelector('.interlude-card'); if(!card) return false; return !!card.querySelector('.interlude-row') && /继续|查看结局/.test((card.querySelector('.btn.primary')||{}).textContent||''); })()`);
+      if (resultShown) break;
+    }
+    await wait(350);
+    await shot('19-interlude-result');
+    const mid = await js(`window.api.invoke('games:get', ${JSON.stringify(gameId)})`);
+    const continued = await js(`(function(){ const b=document.querySelector('.interlude-card .btn.primary'); if(!b||b.disabled) return false; b.click(); return true; })()`);
+    await wait(500);
+    return {
+      clicked, resultShown, continued,
+      interludeCleared: mid.interlude === null,
+      hasGrowth: Array.isArray(mid.log) && mid.log.some((e) => e.type === 'growth'),
+      sceneIndex: mid.sceneIndex,
+      suggestions: (mid.suggestions || []).length,
+      modalGone: await js(`!document.querySelector('.interlude-card')`),
+      optionsAfter: await js(`document.querySelectorAll('.option-btn').length`),
+    };
   });
   await step('library-filter', async () => {
     await nav('library');
@@ -1205,6 +1273,20 @@ async function runSmoke(win) {
       await shot('15-room-play');
       const evTypes = guest.queue.filter((m) => m.t === 'room:event').length;
       return { turn: st.state.turn, logLen: st.state.log.length, clues: st.state.cluesFound.length, hasCheck: st.state.log.some((e) => e.type === 'check'), moreEvents: evTypes };
+    });
+    await step('room-interlude', async () => {
+      gSend({ t: 'room:act', text: '坚持离开，前往下一幕' });
+      const pending = await gWait((m) => m.t === 'room:state' && m.state.interlude && m.state.interlude.status === 'pending', 15000, 'interlude pending');
+      await wait(500);
+      const hostClicked = await js(`(function(){ const b=document.querySelector('.interlude-card .btn.primary'); if(!b||b.disabled) return false; b.click(); return true; })()`);
+      await wait(400);
+      gSend({ t: 'room:interlude', mode: 'roll' });
+      const done = await gWait((m) => m.t === 'room:state' && m.state.interlude && m.state.interlude.status === 'done', 15000, 'interlude done');
+      await wait(500);
+      await shot('21-room-interlude');
+      const cont = await js(`(function(){ const b=document.querySelector('.interlude-card .btn.primary'); if(!b||b.disabled) return false; b.click(); return true; })()`);
+      await wait(400);
+      return { pending: pending.state.interlude.pending.length, hostClicked, done: done.state.interlude.status, cont, hasGrowth: (done.state.log || []).some((e) => e.type === 'growth') };
     });
     await step('room-reconnect', async () => {
       const beforeSeq = roomHost.hub.getRoom(roomHost.roomCode).seq;

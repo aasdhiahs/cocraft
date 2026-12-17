@@ -188,6 +188,26 @@ function hostView(full) {
 }
 
 /** 宾客视图：白名单 + 物理删除秘密 / 未发现线索 / 结局 / 大字段 */
+function guestInterludePublic(il) {
+  if (!il || typeof il !== 'object') return null;
+  const pending = Array.isArray(il.pending) ? il.pending.map(String) : [];
+  const settled = Array.isArray(il.settled) ? il.settled.map(String) : [];
+  const bp = il.byPlayer && typeof il.byPlayer === 'object' ? il.byPlayer : {};
+  const ids = Array.from(new Set([...pending, ...settled, ...Object.keys(bp)]));
+  return {
+    id: il.id || '',
+    sceneIndex: numOr(il.sceneIndex, 0),
+    sceneName: String(il.sceneName || ''),
+    nextSceneIndex: il.nextSceneIndex == null ? null : numOr(il.nextSceneIndex, 0),
+    nextSceneName: String(il.nextSceneName || ''),
+    final: !!il.final,
+    status: il.status || 'pending',
+    pending,
+    settled,
+    total: ids.length,
+  };
+}
+
 function guestView(full) {
   if (!full) return null;
   const visible = new Set(Array.isArray(full.cluesFound) ? full.cluesFound : []);
@@ -196,6 +216,8 @@ function guestView(full) {
   for (const key of ['phase', 'mode', 'sceneIndex', 'sceneName', 'scenesTotal', 'turn', 'cluesFound', 'cluesTotal', 'sceneCluesTotal', 'handouts', 'log', 'suggestions', 'finished', 'tokenUsage', 'thinking', 'actorName', 'startedAt']) {
     if (src[key] !== undefined) out[key] = src[key];
   }
+  // 幕间只下发公开进度；各人 ticks / result 由 buildSnapshot 单独注入 interlude.my
+  if (src.interlude) out.interlude = guestInterludePublic(src.interlude);
   if (src.scenario && typeof src.scenario === 'object') {
     const sc = src.scenario;
     out.scenario = {
@@ -248,6 +270,7 @@ function buildSnapshot(room, viewerPlayerId) {
   const viewer = room.members.find((m) => m.playerId === viewerPlayerId) || null;
   const isHost = !!(viewer && viewer.isHost);
   const full = room.gameState || {};
+  const rawIl = room.gameState && room.gameState.interlude && (room.gameState.interlude.status === 'pending' || room.gameState.interlude.status === 'done') ? room.gameState.interlude : null;
   const g = isHost ? (hostView(full) || {}) : (guestView(full) || {});
   const baseScenario = room.scenario || {};
   const scenario = g.scenario || {
@@ -258,6 +281,21 @@ function buildSnapshot(room, viewerPlayerId) {
     npcs: (baseScenario.npcs || []).map((n) => ({ id: n.id, name: n.name, role: n.role || 'NPC', description: n.description || '' })),
   };
   const hostMember = room.members.find((m) => m.isHost);
+  let interlude = null;
+  if (rawIl) {
+    if (isHost) {
+      interlude = hostView(rawIl);
+    } else {
+      interlude = guestInterludePublic(rawIl);
+      const mine = rawIl.byPlayer && rawIl.byPlayer[viewerPlayerId] ? rawIl.byPlayer[viewerPlayerId] : null;
+      interlude.my = mine
+        ? {
+            ticks: Array.isArray(mine.skills) ? mine.skills.map((x) => ({ name: x.name, value: numOr(x.value, 0) })) : [],
+            result: mine.result ? clone(mine.result) : null,
+          }
+        : { ticks: [], result: null };
+    }
+  }
   return {
     roomCode: room.code,
     hostName: hostMember ? hostMember.name : '',
@@ -276,7 +314,8 @@ function buildSnapshot(room, viewerPlayerId) {
     clues: Array.isArray(g.clues) ? g.clues : [],
     handouts: Array.isArray(g.handouts) ? g.handouts : [],
     log: Array.isArray(g.log) ? g.log : [],
-    suggestions: Array.isArray(g.suggestions) ? g.suggestions : [],
+    suggestions: rawIl ? [] : (Array.isArray(g.suggestions) ? g.suggestions : []),
+    interlude,
     finished: !!g.finished,
     tokenUsage: g.tokenUsage || null,
     thinking: g.thinking || null,
@@ -300,6 +339,7 @@ module.exports = {
   deepStrip,
   hostView,
   guestView,
+  guestInterludePublic,
   memberSummary,
   buildSnapshot,
 };

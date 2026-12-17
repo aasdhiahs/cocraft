@@ -4,6 +4,8 @@ import { Icon } from '../components/Icon';
 import EntryView from '../components/play/EntryView';
 import CharacterPanel from '../components/play/CharacterPanel';
 import ClueBoard from '../components/play/ClueBoard';
+import OptionChips from '../components/play/OptionChips';
+import InterludePanel from '../components/play/InterludePanel';
 import type { RoomClient, RoomStatus } from '../room-client';
 
 const pct = (v: number, max: number) => Math.max(0, Math.min(100, max ? Math.round((Number(v) / max) * 100) : 0));
@@ -31,6 +33,8 @@ export default function RoomPlay({
   const [sending, setSending] = useState(false);
   const [gmOpen, setGmOpen] = useState(false);
   const [localErr, setLocalErr] = useState('');
+  const [interludeResult, setInterludeResult] = useState<any>(null);
+  const [closedIlId, setClosedIlId] = useState('');
   const streamRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -82,6 +86,48 @@ export default function RoomPlay({
   const sceneFound = (state.clues || []).filter((c: any) => c.sceneName === state.sceneName).length;
   const busy = thinking || sending;
   const err = localErr || roomErr || '';
+  const ilRaw = state.interlude || null;
+  const ilPending = ilRaw && ilRaw.status === 'pending' ? ilRaw : null;
+  const ilId = ilRaw ? String(ilRaw.id || '') : '';
+  const myId = you ? String(you.playerId || '') : '';
+  const ilMine = ilRaw
+    ? (ilRaw.my || (ilRaw.byPlayer && myId ? { ticks: ((ilRaw.byPlayer[myId] || {}).skills || []), result: ((ilRaw.byPlayer[myId] || {}).result || null) } : null))
+    : null;
+  const myTicks = ilMine && Array.isArray(ilMine.ticks) ? ilMine.ticks : [];
+  const liveResult = ilMine ? ilMine.result : null;
+  const liveResultKey = liveResult ? JSON.stringify({ skills: liveResult.skills || [], recovery: liveResult.recovery || null, skipped: !!liveResult.skipped }) : '';
+  useEffect(() => {
+    if (!ilRaw) return;
+    setInterludeResult((prev: any) => (prev && prev.interludeId && prev.interludeId !== ilRaw.id ? null : prev));
+  }, [ilId]);
+  useEffect(() => {
+    if (!ilRaw || !liveResult) return;
+    setInterludeResult((prev: any) => {
+      if (prev && prev.interludeId === ilRaw.id) return prev;
+      return {
+        interludeId: ilRaw.id,
+        result: liveResult,
+        meta: { sceneName: ilRaw.sceneName || '', sceneIndex: Number(ilRaw.sceneIndex) || 0, final: !!ilRaw.final },
+      };
+    });
+  }, [ilId, liveResultKey]);
+  const activeResult = liveResult || (interludeResult ? interludeResult.result : null);
+  const resultForId = ilId || (interludeResult ? interludeResult.interludeId : '');
+  const showResult = !!activeResult && closedIlId !== resultForId;
+  const modalOpen = !!ilPending || showResult;
+  const modalMeta = ilRaw
+    ? { sceneName: ilRaw.sceneName || '', sceneIndex: Number(ilRaw.sceneIndex) || 0, final: !!ilRaw.final }
+    : (interludeResult && interludeResult.meta) || { sceneName: '', sceneIndex: 0, final: false };
+  const ilTotal = ilRaw ? (Number(ilRaw.total) || ((ilRaw.pending || []).length + (ilRaw.settled || []).length)) : 0;
+  const ilSettled = ilRaw && Array.isArray(ilRaw.settled) ? ilRaw.settled : [];
+  const ilPendingIds = ilRaw && Array.isArray(ilRaw.pending) ? ilRaw.pending : [];
+  const ilMembers = ilRaw
+    ? (state.members || []).filter((m: any) => !m.isGM && m.character).map((m: any) => ({ name: m.name, done: ilSettled.includes(m.playerId) }))
+    : [];
+  const canSettle = !!ilPending && !isGM && !!myId && !liveResult && ilPendingIds.includes(myId);
+  const waitingOthers = !!ilPending && ilPendingIds.length > 0;
+  const waitText = waitingOthers ? `等待其他调查员结算（已结算 ${ilSettled.length} / ${ilTotal}）` : '';
+  const actionLocked = mode === 'action' && (!!ilPending || (!isGM && !!busy));
 
   const items = useMemo(() => {
     const logItems = (state.log || []).map((e: any) => ({ k: 'log', e }));
@@ -110,6 +156,7 @@ export default function RoomPlay({
     if (mode === 'chat') { sendChat(t); return; }
     if (mode === 'dice') { sendDice(t); return; }
     if (state.finished) return;
+    if (mode === 'action' && ilPending) return;
     if (busy) return;
     if (isGM) {
       if (!client.send({ t: 'room:gmAction', kind: 'narrate', text: t })) { setLocalErr('当前未连接，消息未发送'); return; }
@@ -121,6 +168,24 @@ export default function RoomPlay({
     setSending(true);
     setText('');
     requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const pickOption = (opt: string) => {
+    if (busy || isGM || state.finished || ilPending) return;
+    setLocalErr('');
+    if (!client.send({ t: 'room:act', text: opt })) { setLocalErr('当前未连接，消息未发送'); return; }
+    setSending(true);
+    setText('');
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const fillInput = (opt: string) => {
+    setText(opt);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const settleInterlude = (mode: 'roll' | 'skip') => {
+    if (!client.send({ t: 'room:interlude', mode })) setLocalErr('当前未连接，结算未发送');
   };
 
   const gmAction = (payload: any) => {
@@ -289,14 +354,13 @@ export default function RoomPlay({
               )}
 
               <div className="composer">
-                {mode === 'action' && suggestions.length > 0 && (
-                  <div className="chips">
-                    {suggestions.map((s, i) => (
-                      <button key={i} className="chip" disabled={busy} onClick={() => { setText(s); requestAnimationFrame(() => inputRef.current?.focus()); }} title="点击填入输入框，可再修改">
-                        {s}
-                      </button>
-                    ))}
-                  </div>
+                {mode === 'action' && !isGM && suggestions.length > 0 && (
+                  <OptionChips
+                    options={suggestions}
+                    disabled={busy || !!ilPending || state.finished}
+                    onPick={pickOption}
+                    onEdit={fillInput}
+                  />
                 )}
                 <div className="chips room-mode-chips">
                   <button className={'chip sm' + (mode === 'action' ? ' active' : '')} onClick={() => setMode('action')}>{isGM ? '旁白' : '行动'}</button>
@@ -309,7 +373,7 @@ export default function RoomPlay({
                     className="input composer-input"
                     rows={2}
                     value={text}
-                    disabled={mode === 'action' && !isGM && busy}
+                    disabled={actionLocked}
                     placeholder={
                       mode === 'chat' ? '输入聊天内容（所有玩家可见，最多 500 字），Enter 发送…'
                         : mode === 'dice' ? '输入骰子表达式，如 1d100、2d6+2，Enter 发送…'
@@ -323,7 +387,7 @@ export default function RoomPlay({
                       }
                     }}
                   />
-                  <button className="btn primary send-btn" onClick={submit} disabled={!text.trim() || (mode === 'action' && busy && !isGM)}>
+                  <button className="btn primary send-btn" onClick={submit} disabled={!text.trim() || actionLocked}>
                     <Icon name="send" /> {mode === 'chat' ? '发送' : mode === 'dice' ? '掷骰' : isGM ? '旁白' : '行动'}
                   </button>
                 </div>
@@ -344,6 +408,32 @@ export default function RoomPlay({
           playersBlock={playersBlock}
         />
       </div>
+
+      {modalOpen && (
+        <InterludePanel
+          sceneName={modalMeta.sceneName}
+          sceneNumber={(Number(modalMeta.sceneIndex) || 0) + 1}
+          final={!!modalMeta.final}
+          ticks={myTicks}
+          characterName={myChar ? myChar.name : ''}
+          playerName={you ? you.name : ''}
+          result={showResult ? activeResult : null}
+          busy={false}
+          canSettle={canSettle}
+          onSettle={settleInterlude}
+          waiting={waitingOthers}
+          waitText={waitText}
+          canContinue={!waitingOthers}
+          continueLabel={modalMeta.final ? '查看结局' : '继续'}
+          onContinue={() => {
+            setClosedIlId(resultForId);
+            setInterludeResult(null);
+          }}
+          members={ilMembers}
+          noCharacter={isGM || !myChar}
+          hostNote={isGM ? '你以守密人身份主持本次幕间，等待调查员们各自完成成长结算。' : '你当前没有可结算的角色卡。'}
+        />
+      )}
     </div>
   );
 }

@@ -9,7 +9,7 @@ const CHANNELS = new Set([
   'modules:list', 'modules:refresh', 'modules:crawlAll', 'modules:importText',
   'scenarios:list', 'scenarios:save', 'scenarios:delete', 'scenarios:duplicate', 'scenarios:generate', 'scenarios:importFile', 'scenarios:export',
   'characters:list', 'characters:save', 'characters:delete', 'characters:duplicate', 'characters:importFile', 'characters:export', 'characters:roll',
-  'games:list', 'games:get', 'games:create', 'games:act', 'games:rewind', 'games:delete', 'games:exportLog',
+  'games:list', 'games:get', 'games:create', 'games:act', 'games:rewind', 'games:interlude', 'games:delete', 'games:exportLog',
   'update:getState', 'update:check', 'update:download', 'update:install', 'update:dismiss', 'update:setFeed', 'update:setAutoCheck', 'update:openDownload',
   'rules:meta',
 ]);

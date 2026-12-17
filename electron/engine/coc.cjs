@@ -153,7 +153,7 @@ function sanCheck(character, opts = {}, rollFn = dice.rollD100) {
 /** 技能成长检定：d100 > 当前值（或 >95）则成长 1d10 */
 function improvementCheck(skillValue, rollFn = dice.rollD100, rng) {
   const value = clamp(Math.round(num(skillValue, 20)), 0, 99);
-  const roll = rollFn({});
+  const roll = rollFn({}, rng);
   const improved = roll.value > value || roll.value > 95;
   const gain = improved ? dice.roll('1d10', rng).total : 0;
   return {

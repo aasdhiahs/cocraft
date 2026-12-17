@@ -1,10 +1,21 @@
-# CoCraft · AI 守密人跑团台（Windows 桌面版）v0.4.0
+# CoCraft · AI 守密人跑团台（Windows 桌面版）v0.4.1
 
 > 一个装完即用、双击就开团的 **CoC 7th（克苏鲁的呼唤第 7 版）** 跑团软件：39 部模组的公开简介已全部爬进入库，选好就能开团；也可以导入自己的正文、自建剧本、让 AI 或离线模板守秘把团带完。所有剧本、角色卡与存档只保存在本机。
 
 ![首页](smoke/01-home.png)
 
 ---
+
+## v0.4.1 更新（OpenCode 网关会话头兼容）
+
+- **修复「导入自己的 API 测试连接报 HTTP 400 `MissingSessionID`」**：OpenCode Go / Zen 网关（`https://opencode.ai/zen/go/v1`）要求请求带稳定的 `x-opencode-session` 会话头，否则返回 400。现在：
+  - 设置页/存档新增稳定的安装会话 id `llmSessionId`（`oc_` + 32 位随机十六进制，首次加载生成并持久化，重启不变）；
+  - 地址主机匹配 `opencode.ai`（或含 opencode 的反代）时首次请求即附带 `x-opencode-session`；
+  - 其它自定义地址/反代若返回 `HTTP 400` 且内容含 `MissingSessionID` / `x-opencode-session`，自动补头重试一次，并记住该地址后续直接带头；
+  - 网关错误体压缩成「HTTP 400: MissingSessionID: …」可读提示，不再直接抛出整段 JSON。
+- 设置页「接口地址」下方增加 OpenCode 网关说明。
+- 测试：新增 `electron/tests/opencode-session.test.cjs` 5 项（本地 mock 400→补头重试→成功、稳定 session 复用、强制带头、持续失败可读报错、Store 持久化），`npm test` 共 **68 项**。
+- 安装包：`CoCraft-Setup-0.4.1.exe` / `CoCraft-0.4.1-portable.exe`。
 
 ## v0.4.0 更新（行动选项 + 幕间成长）
 
@@ -89,7 +100,7 @@
 
 ## 安装与运行
 
-1. 运行 `release/CoCraft-Setup-0.4.0.exe`（NSIS 安装，可选目录、建快捷方式），或直接双击 `release/CoCraft-0.4.0-portable.exe` 绿色运行。
+1. 运行 `release/CoCraft-Setup-0.4.1.exe`（NSIS 安装，可选目录、建快捷方式），或直接双击 `release/CoCraft-0.4.1-portable.exe` 绿色运行。
 2. 首次启动写入本地种子：39 部模组元数据 + 39 个简介剧本 + 内置示例《雾屿灯塔》+ 调查员「林默」，共 40 个可玩剧本，离线即可开团。
 
 > 安装包未签名，Windows SmartScreen 可能提示「已保护你的电脑」：点「更多信息 → 仍要运行」。介意的话可用自己的证书重签（`CSC_LINK` / `CSC_KEY_PASSWORD` 后 `npm run dist`）。
@@ -131,7 +142,7 @@ cocraft/
 │  ├─ seed-scenarios.json       39 个模组简介剧本（脚本生成）
 │  ├─ engine/                   dice.cjs 骰子 / coc.cjs 规则 / fallback.cjs 离线模板守秘 / growth.cjs 幕间成长
 │  ├─ services/                 llm.cjs / gm.cjs（AI 守密人）/ games.cjs / room-game.cjs（多人房间状态机）/ scenario-gen.cjs / modules.cjs / updater.cjs（远程更新）
-│  └─ tests/                    63 项 node:test 单测（含 updater 20 项、room 12 项、growth-options 14 项）
+│  └─ tests/                    68 项 node:test 单测（含 updater 20 项、room 12 项、growth-options 14 项、opencode-session 5 项）
 ├─ src/                         渲染进程（React 19 + TS + Vite 8）
 │  ├─ theme.css                 新主题（暖褐台灯配色）
 │  ├─ components/               Icon.tsx / HeroArt.tsx / play/（EntryView、CharacterPanel、ClueBoard、OptionChips、InterludePanel）
@@ -161,22 +172,23 @@ cocraft/
 ```bash
 npm install          # 国内可加 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
 npm run dev          # Vite(5173) + Electron 窗口
-npm test             # 63 项测试（引擎 9 / 流程 5 / AI 守密人 3 / 远程更新 20 / 联机 12 / 选项与成长 14）
+npm test             # 68 项测试（引擎 9 / 流程 5 / AI 守密人 3 / 远程更新 20 / 联机 12 / 选项与成长 14 / OpenCode 会话头 5）
 npm run smoke        # 构建 + Electron 冒烟（16 步：页面/更新面板/开局/检定/换幕/回退/重载/选项点击/幕间弹层与结算/搜索）
 COCRAFT_SMOKE_ROOM=1 npm run smoke   # 完整 25 步（额外 9 步联机：建房→脚本玩家加入→准备→开始→行动→幕间结算→离线→重连）
 npm run seed         # 重新抓取 39 部模组元数据与简介（约 1 分钟）
-npm run dist         # 打包 release/CoCraft-Setup-0.4.0.exe + portable + latest.yml
+npm run dist         # 打包 release/CoCraft-Setup-0.4.1.exe + portable + latest.yml
 ```
 
 - 终端若带 `ELECTRON_RUN_AS_NODE=1`（部分 IDE 自带终端），启动前 `env -u ELECTRON_RUN_AS_NODE`，否则 Electron 会以纯 Node 运行。
 - 冒烟模式使用临时数据/用户目录（`%TEMP%/cocraft-smoke*`），不碰正式数据；`COCRAFT_SMOKE_CRAWL=1 npm run smoke` 会额外真实调用一次「重新爬取全部简介」。
 - 打包镜像：`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`、`ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`。
 
-### 测试覆盖（`npm test`，63 项）
+### 测试覆盖（`npm test`，68 项）
 
 - 规则引擎（9）：`4d6k3`/`2d6+2`/`1d6+1d4-1`、`rollD100` 奖励惩罚与 `00+0=100`、大成功/极难/困难/常规/失败/大失败全边界、难度门槛、技能值来源、派生属性、理智检定与大失败、单次损失≥5、默认技能与随机属性范围。
 - 流程（5）：离线模板守秘通关《雾屿灯塔》（9 线索、两次入场 SAN、结局、持久化）、线索未齐时被拦下与「坚持离开」、本地模板生成 3 幕剧本并开局检定、Markdown 按幕切分与 JSON 归一化、模组简介正文提取（去标签/切下载链接）与 39 份种子无残留校验。
 - 选项与成长（14）：多格式选项解析/过滤/不足 2 条回退；模板守秘进行中 2–4 条、≤32 字、无未发现线索名/揭示文本且每条可直发；AI 漏选项回退与超量截断；collectTicks 只记成功技能并去重/按 actor 归属；roll/skip 成长与休整上限（HP≤0 阻断、SAN 上限 99−神话、MP 回满、基础技能补入）；单机换幕/终幕幕间门禁→结算→写回角色卡→导出→回溯撤销；联机 pending/done、行动门禁、每人独立结算、离线代结算、终幕 final、人类守密人推进与回退、Hub 校验转发；宾客投影不含 byPlayer/他人 ticks/技能数值；旧存档字段与选项兜底。
+- OpenCode 网关兼容（5）：`needsOpenCodeSession` 识别；自定义反代 400 MissingSessionID 自动补 `x-opencode-session` 重试成功且后续复用稳定 session；显式/已知网关首次带头；持续 400 时错误压缩为可读文案；Store `llmSessionId` 生成/持久化/旧数据补齐。
 - AI 守密人（3）：建议行动解析；本地 mock OpenAI 服务验证 tools 请求、技能检定回填真实引擎结果、reveal_clue 记账、日志顺序与建议解析、token 统计；模型 HTTP 500 自动降级到离线模板守秘。
 - 联机（12）：协议/房间码/昵称/宾客投影物理删除秘密；直连创建→加入→准备→开始→行动事件序列 action→check→gm→clue 与 seq 严格递增、非行动者不被扣血、技能仅本人/房主可见；踢人/移交房主/迟到者 ROOM_STARTED；混入秘密的投影断言；BAD_CODE/ROOM_NOT_FOUND/ROOM_FULL/TOO_LARGE/NOT_HOST 与 5 次错码限流；lastSeq 重连只补发缺失事件、缺口过大回全量 state、原身份回座；人类守密人 GM 全套操作；多角色引擎与 AI GM `actor` 闭环（只影响目标调查员）；中继模式转发等价、seq 递增、投影与聊天广播。
 - 远程更新（20）：版本比较（数值 semver / 不降级 / v 前缀 / 忽略预发布）、状态机（checking→available→downloading→downloaded 与检查失败/下载中断/校验失败分支）、`autoDownload=false` 与安装门禁（未下载/开发模式拒绝）、静默检查 24 小时节流与忽略版本重新提醒、feed 校验（https 与回环例外）及优先级与持久化、便携版 latest.yml 解析/非 2xx/超时/跨源拒绝；GitHub 仓库链接→releases/latest/download/ 映射与便携版取源、环境变量同样生效。

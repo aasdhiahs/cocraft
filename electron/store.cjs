@@ -1,6 +1,7 @@
 'use strict';
 /** 本地 JSON 存储（原子写入；首次运行注入 39 条模组元数据 + 内置示例剧本/角色卡） */
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { BUILTIN_SCENARIO, BUILTIN_CHARACTER } = require('./builtin.cjs');
 const SEED_MODULES = require('./seed-modules.json');
@@ -20,6 +21,7 @@ const DEFAULT_SETTINGS = {
   dismissedUpdateVersion: '',
   relayUrl: '',
   nickname: '调查员',
+  llmSessionId: '',
 };
 
 function clone(o) {
@@ -56,6 +58,7 @@ class Store {
     if (fresh) d = {};
     d.version = 1;
     d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
+    if (!d.settings.llmSessionId) d.settings.llmSessionId = 'oc_' + crypto.randomBytes(16).toString('hex');
     d.modules = Array.isArray(d.modules) && d.modules.length ? d.modules : clone(SEED_MODULES);
     d.scenarios = Array.isArray(d.scenarios) && d.scenarios.length ? d.scenarios : [clone(BUILTIN_SCENARIO)];
     // 首次加载（或从旧版本升级）时，把已爬取的 39 部模组简介并入剧本库；之后用户删改不再重复注入

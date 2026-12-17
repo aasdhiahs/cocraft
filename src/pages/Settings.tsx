@@ -188,6 +188,7 @@ export default function Settings() {
           <label className="field">
             <span className="field-label">接口地址（Base URL）</span>
             <input className="input" value={form.baseUrl} onChange={(e) => patch({ baseUrl: e.target.value })} placeholder="https://api.openai.com/v1" />
+            <span className="field-hint">OpenAI 兼容的 /v1 地址；使用 OpenCode Go（https://opencode.ai/zen/go/v1）等网关时会自动附带 x-opencode-session 会话头，其它反代地址若提示 MissingSessionID 也会自动补头重试。</span>
           </label>
           <label className="field">
             <span className="field-label">模型名</span>

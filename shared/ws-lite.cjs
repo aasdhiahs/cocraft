@@ -41,20 +41,29 @@ class LiteWebSocket extends EventEmitter {
     this.buf = Buffer.alloc(0);
     this.frags = [];
     this.fragSize = 0;
+    this.lastPongAt = Date.now();
+    this.lastPingAt = 0;
     socket.on('data', (d) => this._onData(d));
     socket.on('close', () => this._closed());
     socket.on('error', () => { try { socket.destroy(); } catch (_) { /* ignore */ } });
     if (typeof socket.setNoDelay === 'function') socket.setNoDelay(true);
+    if (typeof socket.setKeepAlive === 'function') socket.setKeepAlive(true, 15000);
+    if (typeof socket.setTimeout === 'function') socket.setTimeout(0);
   }
 
   send(data) {
     if (this.readyState !== 1) return false;
+    this.lastPongAt = Date.now();
     const payload = Buffer.isBuffer(data) ? data : Buffer.from(String(data), 'utf8');
     try { this.socket.write(encodeFrame(0x1, payload)); return true; } catch (_) { return false; }
   }
 
   ping() {
-    if (this.readyState === 1) { try { this.socket.write(encodeFrame(0x9, Buffer.alloc(0))); } catch (_) { /* ignore */ } }
+    if (this.readyState === 1) { this.lastPingAt = Date.now(); try { this.socket.write(encodeFrame(0x9, Buffer.alloc(0))); } catch (_) { /* ignore */ } }
+  }
+
+  pong() {
+    if (this.readyState === 1) { try { this.socket.write(encodeFrame(0xA, Buffer.alloc(0))); } catch (_) { /* ignore */ } }
   }
 
   close(code = 1000, reason = '') {
@@ -86,6 +95,7 @@ class LiteWebSocket extends EventEmitter {
 
 LiteWebSocket.prototype._onData = function onData(chunk) {
   if (this.readyState === 3) return;
+  this.lastPongAt = Date.now();
   this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
   while (this.buf.length >= 2) {
     const b0 = this.buf[0];
@@ -120,10 +130,15 @@ LiteWebSocket.prototype._onData = function onData(chunk) {
       return;
     }
     if (opcode === 0x9) {
+      this.lastPongAt = Date.now();
       try { this.socket.write(encodeFrame(0xA, payload)); } catch (_) { /* ignore */ }
       continue;
     }
-    if (opcode === 0xA) continue;
+    if (opcode === 0xA) {
+      this.lastPongAt = Date.now();
+      this.emit('pong');
+      continue;
+    }
     if (opcode === 0x1 || opcode === 0x2) {
       if (fin) {
         this.emit('message', payload.toString('utf8'));
@@ -148,11 +163,32 @@ LiteWebSocket.prototype._onData = function onData(chunk) {
 };
 
 class LiteWebSocketServer extends EventEmitter {
-  constructor({ server, maxPayload } = {}) {
+  constructor({ server, maxPayload, heartbeatMs = 15000, deadMs = 45000 } = {}) {
     super();
     this.maxPayload = maxPayload || 16 * 1024;
     this.clients = new Set();
-    if (server) server.on('upgrade', (req, socket, head) => this.handleUpgrade(req, socket, head));
+    this.heartbeatMs = heartbeatMs;
+    this.deadMs = deadMs;
+    if (server) {
+      server.on('upgrade', (req, socket, head) => this.handleUpgrade(req, socket, head));
+      if (typeof server.on === 'function' && typeof server.address === 'function') {
+        // 连接建立后由 connection 事件的 ws 接入心跳
+      }
+    }
+    this._hb = setInterval(() => this._heartbeat(), Math.max(20, Math.min(heartbeatMs, 5000)));
+    if (this._hb && typeof this._hb.unref === 'function') this._hb.unref();
+  }
+
+  _heartbeat() {
+    const now = Date.now();
+    for (const ws of [...this.clients]) {
+      if (ws.readyState !== 1) { this.clients.delete(ws); continue; }
+      if (now - (ws.lastPongAt || now) > this.deadMs) {
+        try { ws.terminate(); } catch (_) { /* ignore */ }
+        continue;
+      }
+      if (now - (ws.lastPingAt || 0) >= this.heartbeatMs) ws.ping();
+    }
   }
 
   handleUpgrade(req, socket, head) {
@@ -175,6 +211,7 @@ class LiteWebSocketServer extends EventEmitter {
   }
 
   close(cb) {
+    if (this._hb) { clearInterval(this._hb); this._hb = null; }
     for (const c of [...this.clients]) { try { c.terminate(); } catch (_) { /* ignore */ } }
     if (typeof cb === 'function') cb();
   }

@@ -93,33 +93,45 @@ function makeIntentHandler({ game, getMembers, pub, sync, sendError }) {
     try {
       if (msg.t === 'room:start') {
         const r = game.start(getMembers());
-        for (const e of r.entries) pub(e);
+        const by = r.byPlayer || {};
+        for (const pid of Object.keys(by)) {
+          for (const e of by[pid].entries || []) pub(e, pid);
+          pub({ type: 'suggestions', suggestions: by[pid].suggestions || [] }, pid);
+        }
         sync();
-        pub({ type: 'suggestions', suggestions: r.suggestions || [] });
       } else if (msg.t === 'room:act') {
         const who = (getMembers().find((m) => m.playerId === playerId) || {}).name || '';
-        pub({ type: 'gm_thinking', thinking: true, name: who });
+        pub({ type: 'gm_thinking', thinking: true, name: who }, playerId);
         let r;
-        try { r = await game.handleAction(playerId, msg.text); } finally { pub({ type: 'gm_thinking', thinking: false }); }
-        for (const e of r.entries) pub(e);
-        pub({ type: 'suggestions', suggestions: r.suggestions || [] });
-        if (r.finished) pub({ type: 'finished' });
+        try { r = await game.handleAction(playerId, msg.text); } finally { pub({ type: 'gm_thinking', thinking: false }, playerId); }
+        for (const e of (r && r.entries) || []) pub(e, playerId);
+        pub({ type: 'suggestions', suggestions: (r && r.suggestions) || [] }, playerId);
+        if (r && r.finished) pub({ type: 'finished' }, playerId);
+        sync();
+      } else if (msg.t === 'room:interlude') {
+        const r = game.handleInterlude(playerId, msg.mode, {});
+        for (const e of r.entries || []) pub(e, playerId);
+        pub({ type: 'suggestions', suggestions: r.suggestions || [] }, playerId);
         sync();
       } else if (msg.t === 'room:dice') {
         const who = (getMembers().find((m) => m.playerId === playerId) || {}).name || '调查员';
         const r = game.handleDice(playerId, msg.expr, msg.reason, who);
-        for (const e of r.entries) pub(e);
-        if (r.finished) pub({ type: 'finished' });
+        for (const e of r.entries || []) pub(e, playerId);
+        pub({ type: 'suggestions', suggestions: r.suggestions || [] }, playerId);
+        if (r.finished) pub({ type: 'finished' }, playerId);
         sync();
       } else if (msg.t === 'room:gmAction') {
         const r = game.handleGmAction(playerId, msg);
-        for (const e of r.entries) pub(e);
-        pub({ type: 'suggestions', suggestions: r.suggestions || [] });
-        if (r.finished) pub({ type: 'finished' });
+        const targets = r.targets || {};
+        for (const pid of Object.keys(targets)) {
+          for (const e of targets[pid].entries || []) pub(e, pid);
+          pub({ type: 'suggestions', suggestions: targets[pid].suggestions || [] }, pid);
+          if (targets[pid].finished) pub({ type: 'finished' }, pid);
+        }
         sync();
       }
     } catch (e) {
-      if (sendError) sendError(clientId, String((e && e.message) || e));
+      if (sendError) sendError(clientId, String((e && e.message) || e), playerId);
     }
   };
 }
@@ -133,10 +145,10 @@ async function createDirectHost({ mode = 'ai', settings = {}, apiKey = '' } = {}
   let game = null;
   let hub = null;
   const handleIntent = makeIntentHandler({
-    game: { get start() { return game.start.bind(game); }, get handleAction() { return game.handleAction.bind(game); }, get handleDice() { return game.handleDice.bind(game); }, get handleGmAction() { return game.handleGmAction.bind(game); } },
+    game: { get start() { return game.start.bind(game); }, get handleAction() { return game.handleAction.bind(game); }, get handleInterlude() { return game.handleInterlude.bind(game); }, get handleDice() { return game.handleDice.bind(game); }, get handleGmAction() { return game.handleGmAction.bind(game); } },
     getMembers: () => hub.getMembers(room.code),
-    pub: (evt) => hub.publishEvent(room.code, evt),
-    sync: () => hub.setGameState(room.code, game.publicState()),
+    pub: (evt, toPid) => hub.publishEvent(room.code, evt, toPid ? { toPlayerId: toPid } : undefined),
+    sync: () => hub.setGameState(room.code, game.fullState()),
     sendError: (clientId, message) => hub.send(clientId, { t: 'room:error', code: 'BAD_STATE', message }),
   });
   hub = new RoomHub({
@@ -229,7 +241,7 @@ test('协议：房间码 6 位、昵称清洗、宾客视图物理删除秘密',
 
 /* ============================== 2. 直连全流程 ============================== */
 
-test('直连：创建→加入→准备→开始→行动事件序列（action→check→gm→clue）与角色隔离', async () => {
+test('直连：创建→加入→准备→开始→行动事件序列（action→check→gm→clue）；各玩家只收自己的线事件', async () => {
   const host = await createDirectHost({ mode: 'ai' });
   const hostChar = makeChar('林默');
   const guestChar = makeChar('周澜');
@@ -242,11 +254,13 @@ test('直连：创建→加入→准备→开始→行动事件序列（action�
   const { c: guestCl, joined: gj } = await joinClient(host.port, { code: host.room.code, name: '玩家乙', character: guestChar });
   assert.equal(gj.you.isHost, false);
   assert.equal(gj.state.members.length, 2);
-  // 技能只给本人或房主：宾客看不到房主技能的 skills，自己的有
+  // 技能/属性只给本人：宾客看不到房主技能与属性，自己的完整
   const hostInGuest = gj.state.members.find((m) => m.isHost);
   assert.equal(hostInGuest.character.skills, undefined);
+  assert.equal(hostInGuest.character.STR, undefined);
   const selfInGuest = gj.state.members.find((m) => m.playerId === gj.you.playerId);
   assert.ok(Array.isArray(selfInGuest.character.skills));
+  assert.equal(selfInGuest.character.STR, guestChar.STR);
   assert.equal(JSON.stringify(gj).includes(host.hostToken), false);
 
   // 未准备时开始被拒
@@ -259,27 +273,32 @@ test('直连：创建→加入→准备→开始→行动事件序列（action�
   guestCl.send({ t: 'room:ready', ready: true });
   await guestCl.waitFor((m) => m.t === 'room:state' && m.state.members.every((x) => x.ready));
   hostCl.send({ t: 'room:start' });
-  const started = await guestCl.waitFor((m) => m.t === 'room:state' && m.state.phase === 'playing');
+  const started = await hostCl.waitFor((m) => m.t === 'room:state' && m.state.phase === 'playing');
   assert.ok(started.state.log.some((e) => e.type === 'gm' && e.meta && e.meta.sceneIntro));
+  assert.equal(started.state.log[0].meta.sceneIntro, true, '开局第一条是第一幕正文');
+  // 房主快照只有自己的线（没有 A/B 映射表；别人的日志/线索不在其中）
+  assert.equal('lines' in started.state, false);
+  assert.equal(JSON.stringify(started.state).includes('周澜'), true, '成员摘要仍有昵称');
+  assert.equal(started.state.log.some((e) => e.type === 'clue'), false);
 
-  // 玩家乙先记录初始数值
-  const bBefore = clone(gj.state.members.find((m) => m.playerId === gj.you.playerId).character);
-  const baseSeq = Math.max(...guestCl.events().map((e) => e.seq), 0);
-  const baseActionCount = guestCl.events().filter((e) => e.type === 'action').length;
+  const guestStarted = await guestCl.waitFor((m) => m.t === 'room:state' && m.state.phase === 'playing');
+  assert.equal(guestStarted.state.log.length, 1, '宾客开局也只有自己线的第一幕正文');
+  const baseSeq = Math.max(...hostCl.events().map((e) => e.seq), 0);
+  const baseActionCount = hostCl.events().filter((e) => e.type === 'action').length;
+  const guestBaseLogLen = guestStarted.state.log.length;
 
-  // 房主（行动者）反复尝试侦查，直到发现 s1c1（概率上最多十几次）
+  // 房主（行动者）反复尝试侦查，直到发现 s1c1
   let succeeded = false;
   let turn = 0;
   for (let i = 0; i < 14 && !succeeded; i += 1) {
     turn += 1;
     hostCl.send({ t: 'room:act', text: '用【侦查】查看码头的木桩' });
-    const st = await waitTurn(guestCl, turn);
+    const st = await waitTurn(hostCl, turn);
     succeeded = st.state.cluesFound.includes('s1c1');
   }
   assert.equal(succeeded, true, '多次尝试后应发现首条线索');
 
-  const evs = guestCl.events().filter((e) => e.seq > baseSeq);
-  // seq 严格递增
+  const evs = hostCl.events().filter((e) => e.seq > baseSeq);
   for (let i = 1; i < evs.length; i += 1) assert.ok(evs[i].seq > evs[i - 1].seq, 'seq 必须严格递增');
   const types = evs.map((e) => e.type).filter((t) => !['gm_thinking', 'suggestions', 'presence'].includes(t));
   assert.equal(types[0], 'action', '本轮第一条应为玩家行动');
@@ -297,23 +316,31 @@ test('直连：创建→加入→准备→开始→行动事件序列（action�
   const clueEv = evs.find((e) => e.type === 'clue');
   assert.equal(clueEv.meta.clueId, 's1c1');
 
-  // 宾客收到的最新状态：线索板含 s1c1，玩家乙的角色未被扣血/掉 SAN
-  const states = guestCl.messages.filter((m) => m.t === 'room:state');
-  const last = states[states.length - 1].state;
-  assert.ok(last.clues.some((c) => c.id === 's1c1' && c.text.length > 0));
-  assert.equal(last.clues.some((c) => c.id === 's1c2'), false);
-  const bAfter = last.members.find((m) => m.playerId === gj.you.playerId).character;
-  assert.equal(bAfter.hp, bBefore.hp);
-  assert.equal(bAfter.san, bBefore.san);
-  assert.ok(guestCl.events().filter((e) => e.type === 'action').length > baseActionCount);
-  // 行动日志同步写入双方 log
-  assert.ok(last.log.some((e) => e.type === 'player' && e.meta && e.meta.name === '房主'));
+  // 房主收到的最新状态：线索板含 s1c1，不含 s1c2
+  const hostLast = hostCl.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state;
+  assert.ok(hostLast.clues.some((c) => c.id === 's1c1' && c.text.length > 0));
+  assert.equal(hostLast.clues.some((c) => c.id === 's1c2'), false);
+  assert.ok(hostLast.log.some((e) => e.type === 'player' && e.meta && e.meta.name === '房主'));
 
-  // 掷骰事件
+  // 宾客只收到自己的线：没有房主的行动/检定/线索事件，state.log 也没有增长
+  const guestEvents = guestCl.events().filter((e) => e.seq > baseSeq);
+  assert.equal(guestEvents.some((e) => e.type === 'action' || e.type === 'clue'), false, '房主线事件不应发给宾客');
+  const guestLast = guestCl.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state;
+  assert.equal(guestLast.clues.length, 0, '房主的线索不进入宾客线');
+  assert.equal(guestLast.log.length, guestBaseLogLen, '房主的行动不写入宾客日志');
+  assert.equal(guestLast.turn, 0);
+  const bAfter = guestLast.members.find((m) => m.playerId === gj.you.playerId).character;
+  assert.equal(bAfter.hp, guestChar.hp);
+  assert.equal(bAfter.san, guestChar.san);
+  assert.equal(hostCl.events().filter((e) => e.type === 'action').length > baseActionCount, true);
+
+  // 宾客掷骰：只进入自己的线，房主收不到该骰点事件
   guestCl.send({ t: 'room:dice', expr: '1d100', reason: '测试' });
   const diceEv = await guestCl.waitFor((m) => m.t === 'room:event' && m.event.type === 'dice');
   assert.match(diceEv.event.text, /玩家乙/);
   assert.ok(diceEv.event.meta.total >= 1 && diceEv.event.meta.total <= 100);
+  await sleep(120);
+  assert.equal(hostCl.events().some((e) => e.type === 'dice'), false, '宾客骰点不广播给房主');
 
   await hostCl.close();
   await guestCl.close();
@@ -410,11 +437,12 @@ test('防剧透投影：即使 gameState 中混入秘密，宾客 state/event �
   const { c: guest2, joined: g2j } = await joinClient(host.port, { code: room.code, name: '丙', character: makeChar('丙') });
   const g2s = JSON.stringify(g2j);
   assert.ok(!g2s.includes(NEW_SECRET) && !g2s.includes(SYNOPSIS_SECRET) && !g2s.includes(NPC_SECRET) && !g2s.includes(ENDING_SECRET));
-  // 房主自己的 state 保留完整真相（host 视图不裁剪 secrets）
+  // v0.5：房主也只看自己的线；快照（含房主）不再携带 synopsis/secrets 等真相字段
   hostCl.send({ t: 'ping' });
   const hostStateMsgs = hostCl.messages.filter((m) => m.t === 'room:state');
   const lastHostState = hostStateMsgs[hostStateMsgs.length - 1].state;
-  assert.equal(lastHostState.scenario.synopsis, SYNOPSIS_SECRET);
+  assert.equal(JSON.stringify(lastHostState).includes(SYNOPSIS_SECRET), false, '房主快照也不应广播 synopsis');
+  assert.equal(JSON.stringify(lastHostState).includes(NEW_SECRET), false);
   assert.ok(hostCl.messages.length > 0 && guestCl.messages.length > prevCount);
 
   await hostCl.close(); await guestCl.close(); await guest2.close();
@@ -596,19 +624,20 @@ test('人类守密人：房主不挂角色卡、GM 旁白/检定/发线索/调�
 
   // 玩家发行动：人类守密人模式下不自动生成旁白
   g1.send({ t: 'room:act', text: '我推开灯塔的门' });
-  const t1 = await waitTurn(g2, 1);
+  const t1 = await waitTurn(g1, 1);
   assert.ok(t1.state.log.some((e2) => e2.type === 'player' && e2.meta.name === '乙'));
   assert.equal(t1.state.log.some((e2) => e2.type === 'gm' && e2.meta && e2.meta.gm === true), false);
   assert.equal(t1.state.log[t1.state.log.length - 1].type, 'player', '人类守密人模式下玩家行动后不应自动生成旁白');
 
   // GM 旁白
+  // 未指定 linePlayerId 时 GM 操作默认作用于第一条线（乙），且只发给乙
   hostCl.send({ t: 'room:gmAction', kind: 'narrate', text: '门轴发出一声长长的呻吟，霉味扑面而来。' });
   const narr = await g1.waitFor((m) => m.t === 'room:event' && m.event.type === 'gm' && /门轴/.test(m.event.text));
   assert.ok(narr);
 
   // GM 发起技能检定（对乙）
   hostCl.send({ t: 'room:gmAction', kind: 'check', playerId: j1.you.playerId, skill: '侦查', difficulty: 'regular' });
-  const chk = await g2.waitFor((m) => m.t === 'room:event' && m.event.type === 'check' && m.event.meta && m.event.meta.kind === 'skill');
+  const chk = await g1.waitFor((m) => m.t === 'room:event' && m.event.type === 'check' && m.event.meta && m.event.meta.kind === 'skill');
   assert.equal(chk.event.meta.actorName, '乙');
 
   // GM 调整丙的 HP -2，乙不变
@@ -624,19 +653,24 @@ test('人类守密人：房主不挂角色卡、GM 旁白/检定/发线索/调�
   assert.ok(clueEv);
 
   // GM 发放 handout
-  hostCl.send({ t: 'room:gmAction', kind: 'handout', title: '船夫的字条', content: '别在午夜之后点灯。' });
-  await g2.waitFor((m) => m.t === 'room:event' && m.event.type === 'item' && /船夫的字条/.test(m.event.text));
+  hostCl.send({ t: 'room:gmAction', kind: 'handout', linePlayerId: j1.you.playerId, title: '船夫的字条', content: '别在午夜之后点灯。' });
+  await g1.waitFor((m) => m.t === 'room:event' && m.event.type === 'item' && /船夫的字条/.test(m.event.text));
 
   // GM 推进到第二幕，再回退
   hostCl.send({ t: 'room:gmAction', kind: 'advance' });
   await g1.waitFor((m) => m.t === 'room:state' && m.state.sceneIndex === 1);
+  await sleep(100);
+  assert.equal(g2.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state.sceneIndex, 0, '只推进乙的线，丙仍在第一幕');
   hostCl.send({ t: 'room:gmAction', kind: 'rewind' });
   await g1.waitFor((m) => m.t === 'room:state' && m.state.sceneIndex === 0);
 
   // GM 结局
-  hostCl.send({ t: 'room:gmAction', kind: 'finish', text: '灯塔熄灭了，海面重归平静。' });
-  const fin = await g1.waitFor((m) => m.t === 'room:state' && m.state.phase === 'ended');
+  hostCl.send({ t: 'room:gmAction', kind: 'finish', linePlayerId: j1.you.playerId, text: '灯塔熄灭了，海面重归平静。' });
+  const fin = await g1.waitFor((m) => m.t === 'room:state' && m.state.finished === true);
   assert.equal(fin.state.finished, true);
+  assert.equal(fin.state.phase, 'playing', '仅乙的线结束，整场等待其他线或房主结束');
+  await sleep(100);
+  assert.equal(g2.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state.finished, false, '丙的线不受乙结局影响');
   assert.ok(fin.state.log.some((e2) => e2.type === 'gm' && e2.meta && e2.meta.ending));
 
   // 玩家尝试 gmAction → NOT_HOST
@@ -720,7 +754,7 @@ test('多角色 AI 守密人：系统提示列出全部调查员与轮次行动�
   assert.ok(res2.roll >= 1 && res2.roll <= 100);
 });
 
-test('AI GM 多人闭环（mock LLM）：本轮行动者甲，工具 actor=乙 只影响乙', async () => {
+test('AI GM 分线闭环（mock LLM）：每线单角色提示词，A 的行动/检定/数值变化不进入 B 的线', async () => {
   const requests = [];
   let i = 0;
   const script = [
@@ -733,7 +767,7 @@ test('AI GM 多人闭环（mock LLM）：本轮行动者甲，工具 actor=乙 �
     },
     {
       id: 'c2', model: 'm', usage: { prompt_tokens: 150, completion_tokens: 60 },
-      choices: [{ message: { role: 'assistant', content: '乙俯身查看木桩，脸色微微发白。\n\n**你们可以尝试：**\n1. 用【聆听】细听雾里的动静\n2. 走向灯塔' }, finish_reason: 'stop' }],
+      choices: [{ message: { role: 'assistant', content: '甲俯身查看木桩，脸色微微发白。\n\n**你们可以尝试：**\n1. 用【聆听】细听雾里的动静\n2. 走向灯塔' }, finish_reason: 'stop' }],
     },
   ];
   const server = http.createServer((req, res) => {
@@ -762,23 +796,47 @@ test('AI GM 多人闭环（mock LLM）：本轮行动者甲，工具 actor=乙 �
       { playerId: 'pA', name: '甲', isHost: true, isGM: false, character: A },
       { playerId: 'pB', name: '乙', isHost: false, isGM: false, character: B },
     ]);
+    const lineA = game.lineOf('pA');
+    const lineB = game.lineOf('pB');
+    const bLogBefore = lineB.log.length;
     const r = await game.handleAction('pA', '我检查木桩');
     const types = r.entries.map((e) => e.type);
     assert.equal(types[0], 'player');
     assert.ok(types.includes('gm') && types.includes('check'));
 
     const sys = requests[0].messages[0].content;
-    assert.match(sys, /本轮行动者：甲/);
-    assert.match(sys, /甲.*林默/);
-    assert.match(sys, /乙.*周澜/);
-    assert.match(requests[0].messages[1].content, /本轮行动者：甲/);
+    assert.match(sys, /调查员：林默/, '每线单角色会话，提示词只含自己的调查员');
+    assert.equal(sys.includes('周澜'), false, '不把其他玩家的角色带进 prompt（防串线）');
+    assert.equal(sys.includes('本轮行动者'), false);
+    assert.match(requests[0].messages[1].content, /^玩家行动：我检查木桩/);
+    assert.equal(requests[0].messages[1].content.includes('本轮行动者'), false);
 
-    const st = game.publicState();
-    assert.equal(st.characters.pA.san, 65, '行动者甲不应被扣 SAN');
-    assert.equal(st.characters.pB.san, 68, '工具 actor=乙 只扣乙的 SAN');
-    assert.deepEqual(st.suggestions, ['用【聆听】细听雾里的动静', '走向灯塔']);
-    assert.ok(st.log.some((e) => e.type === 'player' && e.meta && e.meta.name === '甲'));
-    assert.ok(st.log.some((e) => e.type === 'check' && e.meta.actorName === '乙'));
+    // 工具里的 actor=乙 在单人线里找不到其他角色 → 只作用于本线行动者甲
+    assert.equal(lineA.character.san, 63, 'A 线角色被 apply_effect 扣 2 SAN');
+    assert.equal(lineB.character.san, 70, 'B 线角色完全不受影响');
+    assert.equal(lineB.character.hp, B.hp);
+    assert.equal(lineB.turn, 0);
+    assert.equal(lineB.log.length, bLogBefore, 'B 的日志没有新增 A 的检定/旁白');
+    assert.equal(lineB.log.some((e) => e.type === 'check' || e.type === 'player'), false);
+    assert.deepEqual(lineA.suggestions, ['用【聆听】细听雾里的动静', '走向灯塔']);
+    assert.ok(lineA.log.some((e) => e.type === 'player' && e.meta && e.meta.name === '甲'));
+    assert.ok(lineA.log.some((e) => e.type === 'check' && e.meta.actorName === '甲'));
+    // 快照隔离：A 快照含自己的检定/旁白与选项；B 快照只含 B 自己的线
+    const members = [
+      { playerId: 'pA', name: '甲', isHost: true, ready: true, online: true, character: lineA.character },
+      { playerId: 'pB', name: '乙', isHost: false, ready: true, online: true, character: lineB.character },
+    ];
+    const room = {
+      code: '123456', phase: 'playing', mode: 'ai', options: {}, relay: false, seq: 1, scenario: game.publicState().scenario,
+      members, gameState: game.fullState(),
+    };
+    const snapA = P.buildSnapshot(room, 'pA');
+    const snapB = P.buildSnapshot(room, 'pB');
+    assert.equal(snapA.suggestions.length, 2);
+    assert.ok(snapA.log.some((e) => e.type === 'gm'));
+    assert.equal(JSON.stringify(snapB).includes('甲俯身'), false, 'B 快照不含 A 的旁白');
+    assert.equal(snapB.log.some((e) => e.type === 'check'), false);
+    assert.ok(snapB.suggestions.length >= 2);
   } finally {
     server.close();
   }
@@ -827,8 +885,8 @@ test('中继服务器：房间/加入/准备/开始/行动转发等价，事件 
     const handleIntent = makeIntentHandler({
       game: { get start() { return game.start.bind(game); }, get handleAction() { return game.handleAction.bind(game); }, get handleDice() { return game.handleDice.bind(game); }, get handleGmAction() { return game.handleGmAction.bind(game); } },
       getMembers: () => members,
-      pub: (evt) => sendAgent({ t: 'host:event', roomCode, event: evt }),
-      sync: () => sendAgent({ t: 'host:state', roomCode, state: game.publicState() }),
+      pub: (evt, toPid) => sendAgent(Object.assign({ t: 'host:event', roomCode, event: evt }, toPid ? { to: toPid } : {})),
+      sync: () => sendAgent({ t: 'host:state', roomCode, state: game.fullState() }),
       sendError: (clientId, message) => sendAgent({ t: 'host:error', roomCode, playerId: clientId, code: 'BAD_STATE', message }),
     });
     let roomCode = '';
@@ -884,7 +942,7 @@ test('中继服务器：房间/加入/准备/开始/行动转发等价，事件 
       turn += 1;
       guestCl.send({ t: 'room:act', text: '用【侦查】查看码头的木桩' });
       // eslint-disable-next-line no-await-in-loop
-      const st = await waitTurn(hostCl, turn);
+      const st = await waitTurn(guestCl, turn);
       ok = st.state.cluesFound.includes('s1c1');
     }
     assert.equal(ok, true);
@@ -902,8 +960,10 @@ test('中继服务器：房间/加入/准备/开始/行动转发等价，事件 
     assert.ok(clueIdx > gIdx);
     const checkEv = evs.find((e) => e.type === 'check');
     assert.equal(checkEv.meta.actorName, '周澜');
-    const guestFinal = hostCl.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state;
+    const guestFinal = guestCl.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state;
     assert.ok(guestFinal.clues.some((c) => c.id === 's1c1'));
+    const hostRelayFinal = hostCl.messages.filter((m) => m.t === 'room:state').slice(-1)[0].state;
+    assert.equal(hostRelayFinal.clues.length, 0, '宾客通过中继的行动/线索不下发给房主自己的线');
     // 中继模式下下发的 state 同样经过投影：不含未发现线索文本
     const rawClue2 = BUILTIN_SCENARIO.scenes[0].clues.find((c) => c.id === 's1c2').text;
     assert.equal(JSON.stringify(hostCl.messages.filter((m) => m.t === 'room:state' && m.state.you)).includes(rawClue2), false);

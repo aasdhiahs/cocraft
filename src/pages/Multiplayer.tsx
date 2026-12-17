@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { call, errMsg, type Nav } from '../api';
 import { Icon } from '../components/Icon';
 import RoomPlay from './RoomPlay';
-import { RoomClient, toWsUrl, type RoomStatus } from '../room-client';
+import { RoomClient, toWsUrl, normalizeRelayInput, type RoomStatus } from '../room-client';
+// @ts-ignore 共享 CJS 常量
+import builtinRelay from '../../shared/builtin-relay.cjs';
+import relayUtil from '../../shared/relay-url.cjs';
+
+const RELAY_DRAFT_KEY = 'cocraft.relayDraft';
+const LAST_ADDR_KEY = 'cocraft.lastRoomAddress';
+const BUILTIN_URL = (builtinRelay && builtinRelay.BUILTIN_RELAY_URL) || 'wss://cocraft-relay.app.workbuddy.host/?sharecode=CCJW7XQERM';
 
 const ROOM_CLOSED_TEXT: Record<string, string> = {
   HOST_CLOSED: '房主已结束房间，整场记录已保存在房主本机。',
@@ -38,6 +45,13 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
   const [state, setState] = useState<any>(null);
   const [chats, setChats] = useState<any[]>([]);
   const [thinking, setThinking] = useState(false);
+  const [relayAddr, setRelayAddr] = useState('');
+  const [relayTest, setRelayTest] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [relayTesting, setRelayTesting] = useState(false);
+  const relaySaveTimer = useRef<any>(null);
+  const addrSaveTimer = useRef<any>(null);
+  const latestRelayRef = useRef('');
+  const latestAddrRef = useRef('');
 
   const [createForm, setCreateForm] = useState({ scenarioId: '', mode: 'ai' as 'ai' | 'human', conn: 'direct' as 'direct' | 'relay', characterId: '', nickname: '' });
   const [joinForm, setJoinForm] = useState({ address: '', code: '', nickname: '', characterId: '' });
@@ -51,30 +65,140 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
   useEffect(() => { youRef.current = you; }, [you]);
   useEffect(() => { stateRef.current = state; }, [state]);
 
+  const refreshSettings = async (applyToForms = true) => {
+    try {
+      const st = await call('settings:get');
+      setSettings(st || {});
+      let draft = '';
+      let lastAddr = '';
+      try { draft = localStorage.getItem(RELAY_DRAFT_KEY) || ''; lastAddr = localStorage.getItem(LAST_ADDR_KEY) || ''; } catch (_) { draft = ''; lastAddr = ''; }
+      const savedRelay = (st && st.relayUrl) || '';
+      if (applyToForms) {
+        const nick = (st && st.nickname) || '调查员';
+        const bestRelay = draft || savedRelay || '';
+        setRelayAddr((prev) => prev || bestRelay);
+        setCreateForm((f) => ({ ...f, nickname: f.nickname || nick }));
+        setJoinForm((f) => ({ ...f, address: f.address || lastAddr || savedRelay || '', nickname: f.nickname || nick }));
+      }
+      return st || {};
+    } catch (e) { setErr(errMsg(e)); return null; }
+  };
+
   useEffect(() => {
     let alive = true;
+    let timer: any = null;
     (async () => {
       try {
-        const [sc, ch, st] = await Promise.all([call('scenarios:list'), call('characters:list'), call('settings:get')]);
+        const [sc, ch] = await Promise.all([call('scenarios:list'), call('characters:list')]);
+        if (!alive) return;
+        const st = await refreshSettings(false);
         if (!alive) return;
         setScenarios(sc || []);
         setCharacters(ch || []);
-        setSettings(st || {});
         const defScenario = (sc || []).find((s: any) => s.builtin) || (sc || [])[0] || {};
         const defChar = (ch || []).find((c: any) => c.builtin) || (ch || [])[0] || {};
+        let draft = '';
         let lastAddr = '';
-        try { lastAddr = localStorage.getItem('cocraft.lastRoomAddress') || ''; } catch (_) { lastAddr = ''; }
+        try { draft = localStorage.getItem(RELAY_DRAFT_KEY) || ''; lastAddr = localStorage.getItem(LAST_ADDR_KEY) || ''; } catch (_) { draft = ''; lastAddr = ''; }
+        const savedRelay = (st && st.relayUrl) || '';
         const nick = (st && st.nickname) || '调查员';
+        setRelayAddr(draft || savedRelay || '');
         setCreateForm((f) => ({ ...f, scenarioId: defScenario.id || '', characterId: defChar.id || '', nickname: nick }));
-        setJoinForm((f) => ({ ...f, address: lastAddr || (st && st.relayUrl) || '', nickname: nick, characterId: defChar.id || '' }));
+        setJoinForm((f) => ({ ...f, address: lastAddr || draft || savedRelay || '', nickname: nick, characterId: defChar.id || '' }));
       } catch (e) { if (alive) setErr(errMsg(e)); }
     })();
-    return () => { alive = false; };
+    // 页面卸载前 flush 尚未自动保存的地址草稿，避免切页/返回后丢失
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      if (relaySaveTimer.current) {
+        clearTimeout(relaySaveTimer.current); relaySaveTimer.current = null;
+        const raw = String(latestRelayRef.current || '').trim();
+        const norm = normalizeRelayInput(raw);
+        call('settings:save', { relayUrl: raw ? (norm.ok ? norm.url : raw) : '' }).catch(() => {});
+      }
+      if (addrSaveTimer.current) {
+        clearTimeout(addrSaveTimer.current); addrSaveTimer.current = null;
+        const raw = String(latestAddrRef.current || '').trim();
+        const norm = normalizeRelayInput(raw);
+        call('settings:save', { relayUrl: raw ? (norm.ok ? norm.url : raw) : '' }).catch(() => {});
+      }
+    };
   }, []);
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t); }, [toast]);
 
   const groups = useMemo(() => groupScenarios(scenarios), [scenarios]);
+
+  /** 中继地址草稿：立即写 localStorage，500ms 防抖自动保存到设置（不覆盖 API/模型等未改字段） */
+  const persistRelayAddress = (value: string, immediate = false) => {
+    latestRelayRef.current = value;
+    try { localStorage.setItem(RELAY_DRAFT_KEY, value); } catch (_) { /* ignore */ }
+    if (relaySaveTimer.current) clearTimeout(relaySaveTimer.current);
+    const doSave = async () => {
+      const raw = String(value || '').trim();
+      const norm = normalizeRelayInput(raw);
+      try {
+        const st = await call('settings:save', { relayUrl: raw ? (norm.ok ? norm.url : raw) : '' });
+        setSettings((prev: any) => ({ ...(prev || {}), ...(st || {}) }));
+      } catch (_) { /* 自动保存失败不打断输入，正式创建/加入仍会用当前输入 */ }
+    };
+    if (immediate) { doSave(); return; }
+    relaySaveTimer.current = setTimeout(doSave, 500);
+  };
+
+  const onChangeRelayAddr = (v: string) => {
+    setRelayAddr(v);
+    setRelayTest(null);
+    persistRelayAddress(v);
+  };
+
+  /** 加入地址草稿：localStorage + 防抖保存到设置 */
+  const onChangeJoinAddress = (v: string) => {
+    latestAddrRef.current = v;
+    setJoinForm((f) => ({ ...f, address: v }));
+    try { localStorage.setItem(LAST_ADDR_KEY, v); } catch (_) { /* ignore */ }
+    if (addrSaveTimer.current) clearTimeout(addrSaveTimer.current);
+    addrSaveTimer.current = setTimeout(async () => {
+      const raw = v.trim();
+      const norm = normalizeRelayInput(raw);
+      try {
+        const st = await call('settings:save', { relayUrl: raw ? (norm.ok ? norm.url : raw) : '' });
+        setSettings((prev: any) => ({ ...(prev || {}), ...(st || {}) }));
+      } catch (_) { /* ignore */ }
+    }, 500);
+  };
+
+  const useBuiltinRelay = () => {
+    const url = BUILTIN_URL;
+    latestRelayRef.current = url;
+    latestAddrRef.current = url;
+    setRelayAddr(url);
+    setJoinForm((f) => ({ ...f, address: url }));
+    setRelayTest(null);
+    try { localStorage.setItem(RELAY_DRAFT_KEY, url); localStorage.setItem(LAST_ADDR_KEY, url); } catch (_) { /* ignore */ }
+    persistRelayAddress(url, true);
+    syncJoinAddress(url);
+  };
+
+  const syncJoinAddress = (v: string) => {
+    try { localStorage.setItem(LAST_ADDR_KEY, v); } catch (_) { /* ignore */ }
+  };
+
+  const testRelayInline = async () => {
+    const candidate = (relayAddr || (settings && settings.relayUrl) || '').trim();
+    const norm = normalizeRelayInput(candidate);
+    if (!norm.ok) { setRelayTest({ ok: false, msg: norm.error }); return; }
+    setRelayTesting(true); setRelayTest(null);
+    try {
+      const r = await call('settings:testRelay', norm.url);
+      setRelayTest(r && r.ok ? { ok: true, msg: r.message || '中继可用' } : { ok: false, msg: (r && r.error) || '连不上中继服务器' });
+    } catch (e) { setRelayTest({ ok: false, msg: errMsg(e) }); }
+    finally { setRelayTesting(false); }
+  };
+
+  const relayNormPreview = normalizeRelayInput(relayAddr || (settings && settings.relayUrl) || '');
+  const joinNormPreview = joinForm.address.trim() ? normalizeRelayInput(joinForm.address) : null;
 
   const resetRoom = () => {
     const c = clientRef.current;
@@ -146,10 +270,21 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
     const ch = mode === 'ai' ? characters.find((c) => c.id === createForm.characterId) : null;
     if (!scenarioId) { setErr('请选择剧本'); return; }
     if (mode === 'ai' && !ch) { setErr('请选择你的角色卡'); return; }
-    if (conn === 'relay' && !(settings && settings.relayUrl)) { setErr('请先在设置页填写中继服务器地址'); return; }
+    let relayEffective = '';
+    if (conn === 'relay') {
+      const candidate = (relayAddr || (settings && settings.relayUrl) || '').trim();
+      const norm = normalizeRelayInput(candidate);
+      if (!norm.ok) { setErr(norm.error || '填写中继服务器地址'); return; }
+      relayEffective = norm.url;
+      try {
+        const st = await call('settings:save', { relayUrl: relayEffective });
+        setSettings((prev: any) => ({ ...(prev || {}), ...(st || {}) }));
+        localStorage.setItem(RELAY_DRAFT_KEY, relayEffective);
+      } catch (_) { /* 保存失败不影响本次建房，下面直接把地址传给主进程 */ }
+    }
     setBusy(true);
     try {
-      const r = await call('room:hostStart', { options: { mode, useRelay: conn === 'relay', scenarioId } });
+      const r = await call('room:hostStart', { options: { mode, useRelay: conn === 'relay', scenarioId, relayUrl: relayEffective } });
       hostInfoRef.current = r;
       setHostInfo(r);
       const url = r.relay ? toWsUrl(r.relayUrl || r.localUrl) : r.localUrl;
@@ -164,14 +299,16 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
 
   const joinRoom = () => {
     setErr(''); setInfoMsg('');
-    const url = toWsUrl(joinForm.address);
+    const norm = normalizeRelayInput(joinForm.address);
+    const url = norm.ok ? norm.url : '';
     const code = joinForm.code.trim();
-    if (!url) { setErr('请填写服务器地址（例如 192.168.1.23:7799）'); return; }
+    if (!url) { setErr(norm.error || '请填写服务器地址（例如 192.168.1.23:7799）'); return; }
     if (!/^\d{6}$/.test(code)) { setErr('房间码应为 6 位数字'); return; }
     const ch = characters.find((c) => c.id === joinForm.characterId);
     if (!ch) { setErr('请选择角色卡'); return; }
     const name = (joinForm.nickname || '').trim() || '调查员';
-    try { localStorage.setItem('cocraft.lastRoomAddress', joinForm.address.trim()); } catch (_) { /* ignore */ }
+    try { localStorage.setItem(LAST_ADDR_KEY, joinForm.address.trim()); localStorage.setItem(RELAY_DRAFT_KEY, url); } catch (_) { /* ignore */ }
+    call('settings:save', { relayUrl: url }).then((st: any) => setSettings((prev: any) => ({ ...(prev || {}), ...(st || {}) }))).catch(() => {});
     const client = new RoomClient();
     clientRef.current = client;
     wire(client);
@@ -295,6 +432,13 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
               </div>
             </section>
 
+            {state.scenario && state.scenario.intro && (
+              <section className="panel">
+                <div className="panel-title">开团导语</div>
+                <div className="pc-items">{state.scenario.intro}</div>
+              </section>
+            )}
+
             <section className="panel">
               <div className="panel-head">
                 <div className="panel-title">玩家（{members.length}/8）</div>
@@ -341,7 +485,7 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
                   );
                 })}
               </div>
-              {!isHost && <div className="field-hint">等待房主开始游戏。开局后所有人会同时进入同一场团。</div>}
+              {!isHost && <div className="field-hint">等待房主开始游戏。开局后每位玩家走自己的剧情线（独立视角、线索与幕间），聊天为公共频道。</div>}
             </section>
           </>
         )}
@@ -365,8 +509,8 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
 
       <div className="panel multi-panel">
         <div className="multi-tabs">
-          <button className={'chip' + (tab === 'create' ? ' active' : '')} onClick={() => { setTab('create'); setErr(''); }}>创建房间</button>
-          <button className={'chip' + (tab === 'join' ? ' active' : '')} onClick={() => { setTab('join'); setErr(''); }}>加入房间</button>
+          <button className={'chip' + (tab === 'create' ? ' active' : '')} onClick={() => { setTab('create'); setErr(''); refreshSettings(false); }}>创建房间</button>
+          <button className={'chip' + (tab === 'join' ? ' active' : '')} onClick={() => { setTab('join'); setErr(''); refreshSettings(false).then((st) => { const relay = (st && st.relayUrl) || ''; setJoinForm((f) => (f.address ? f : { ...f, address: relay })); }); }}>加入房间</button>
         </div>
 
         {tab === 'create' ? (
@@ -404,14 +548,19 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
             <div className="grid-2">
               <label className="field">
                 <span className="field-label">联机方式</span>
-                <select className="input" value={createForm.conn} onChange={(e) => setCreateForm((f) => ({ ...f, conn: e.target.value as 'direct' | 'relay' }))}>
+                <select className="input" value={createForm.conn} onChange={(e) => {
+                  const conn = e.target.value as 'direct' | 'relay';
+                  setCreateForm((f) => ({ ...f, conn }));
+                  if (conn === 'relay' && !relayAddr) {
+                    const fallback = (settings && settings.relayUrl) || '';
+                    if (fallback) setRelayAddr(fallback);
+                  }
+                }}>
                   <option value="direct">本机直连（房主模式 · 零部署）</option>
-                  <option value="relay">中继服务器（需在设置页填写地址）</option>
+                  <option value="relay">中继服务器（跨网络联机）</option>
                 </select>
-                {createForm.conn === 'relay' && (
-                  <span className="field-hint">
-                    {settings && settings.relayUrl ? `当前中继：${settings.relayUrl}` : '还没有填写中继地址，请先到设置页填写。'}
-                  </span>
+                {createForm.conn === 'direct' && (
+                  <span className="field-hint">同一 Wi-Fi 下输入大厅显示的地址（IP:端口）与房间码即可加入。</span>
                 )}
               </label>
               <label className="field">
@@ -419,6 +568,25 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
                 <input className="input" maxLength={12} value={createForm.nickname} onChange={(e) => setCreateForm((f) => ({ ...f, nickname: e.target.value }))} placeholder="最多 12 字" />
               </label>
             </div>
+
+            {createForm.conn === 'relay' && (
+              <div className="relay-inline">
+                <label className="field">
+                  <span className="field-label">中继服务器地址</span>
+                  <input className="input" value={relayAddr} onChange={(e) => onChangeRelayAddr(e.target.value)} placeholder={`${BUILTIN_URL} 或 wss://你的域名`} spellCheck={false} />
+                  {relayNormPreview.ok ? (
+                    <span className="field-hint">将连接：<code>{relayNormPreview.url}</code></span>
+                  ) : (
+                    <span className="field-hint danger-text">{relayAddr.trim() ? relayNormPreview.error : '填空会报错；可直接点「使用内置中继」一键填入。'}</span>
+                  )}
+                </label>
+                <div className="settings-actions relay-inline-actions">
+                  <button type="button" className="btn sm" onClick={useBuiltinRelay}><Icon name="users" /> 使用内置中继</button>
+                  <button type="button" className="btn sm" onClick={testRelayInline} disabled={relayTesting}><Icon name="refresh" /> {relayTesting ? '测试中…' : '测试中继'}</button>
+                </div>
+                {relayTest && <div className={'banner ' + (relayTest.ok ? 'ok' : 'error')}>{relayTest.msg}</div>}
+              </div>
+            )}
 
             <label className="field">
               <span className="field-label">我的角色卡{createForm.mode === 'human' ? '（人类守密人不需要角色卡）' : ''}</span>
@@ -431,7 +599,7 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
               <button className="btn primary" onClick={createRoom} disabled={busy}><Icon name="users" /> {busy ? '正在创建…' : '创建联机房间'}</button>
             </div>
             <div className="notice-box">
-              <b>房主模式：</b>创建后会显示房间码与局域网地址（IP:端口），其他玩家在同一 Wi-Fi 下输入地址与房间码即可加入。AI 守密人与 API Key 只留在房主本机。
+              <b>房主模式：</b>创建后会显示房间码与局域网地址（IP:端口），其他玩家在同一 Wi-Fi 下输入地址与房间码即可加入。AI 守密人与 API Key 只留在房主本机；每位玩家拥有独立剧情线，选择不同选项会走向各自的分支视角。
             </div>
           </div>
         ) : (
@@ -439,8 +607,17 @@ export default function Multiplayer({ nav }: { nav: Nav }) {
             <div className="grid-2">
               <label className="field">
                 <span className="field-label">服务器地址</span>
-                <input className="input" value={joinForm.address} onChange={(e) => setJoinForm((f) => ({ ...f, address: e.target.value }))} placeholder="192.168.1.23:7799 或 中继地址 ws://…" spellCheck={false} />
-                <span className="field-hint">房主模式填邀请里的地址；中继模式填中继服务器地址。</span>
+                <input className="input" value={joinForm.address} onChange={(e) => onChangeJoinAddress(e.target.value)} placeholder="192.168.1.23:7799 或 wss://…/?sharecode=…" spellCheck={false} />
+                {joinNormPreview ? (
+                  joinNormPreview.ok
+                    ? <span className="field-hint">将连接：<code>{joinNormPreview.url}</code></span>
+                    : <span className="field-hint danger-text">{joinNormPreview.error}</span>
+                ) : (
+                  <span className="field-hint">房主模式填邀请里的地址；中继模式填完整中继地址（保留 <code>?sharecode=...</code>）。</span>
+                )}
+                <div className="relay-inline-actions">
+                  <button type="button" className="btn sm" onClick={() => { onChangeJoinAddress(BUILTIN_URL); persistRelayAddress(BUILTIN_URL, true); }}><Icon name="users" /> 使用内置中继</button>
+                </div>
               </label>
               <label className="field">
                 <span className="field-label">房间码（6 位数字）</span>

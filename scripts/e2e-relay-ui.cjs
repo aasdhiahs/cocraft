@@ -10,7 +10,7 @@ const WebSocket = require('C:/Users/27342/WorkBuddy/2026-12-17-14-57-28/cocraft/
 const { BUILTIN_CHARACTER } = require('C:/Users/27342/WorkBuddy/2026-12-17-14-57-28/cocraft/electron/builtin.cjs');
 
 const PROJECT = 'C:/Users/27342/WorkBuddy/2026-12-17-14-57-28/cocraft';
-const EXE = path.join(PROJECT, 'release-v4/win-unpacked/CoCraft.exe');
+const EXE = process.env.COCRAFT_EXE || path.join(PROJECT, 'release-v8/win-unpacked/CoCraft.exe');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const getJson = (url) => new Promise((res, rej) => { http.get(url, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => { try { res(JSON.parse(b)); } catch (e) { rej(e); } }); }).on('error', rej); });
 
@@ -89,9 +89,10 @@ function freePort() { return new Promise((resolve, reject) => { const s = net.cr
     result.phase = started.state.phase;
     result.turn = st.state.turn;
     result.hasCheck = st.state.log.some((e) => e.type === 'check');
-    result.hostDomHasGuestAction = await evaluate(`document.body.innerText.includes('中继玩家') && document.body.innerText.includes('码头的木桩')`);
+    // v0.5 分线：房主 UI 只显示自己的剧情线，不出现宾客的行动气泡/台词
+    result.hostOwnLineOnly = (await evaluate(`document.querySelectorAll('.entry-player').length`)) === 0;
     result.hostDomOnPlay = await evaluate(`!!document.querySelector('.play-body')`);
-    result.ok = result.phase === 'playing' && result.turn === 1 && result.hasCheck === true && result.hostDomHasGuestAction === true && result.hostDomOnPlay === true && result.lobbyText === 'true|true';
+    result.ok = result.phase === 'playing' && result.turn === 1 && result.hasCheck === true && result.hostOwnLineOnly === true && result.hostDomOnPlay === true && result.lobbyText === 'true|true';
     await evaluate(`window.api.invoke('room:hostStop')`);
   } catch (e) {
     result.error = String((e && e.message) || e);

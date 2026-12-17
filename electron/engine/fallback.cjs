@@ -67,7 +67,10 @@ function suggestionsFor(session, scenario) {
   if (!session || session.finished) return [];
   const scenes = scenario && Array.isArray(scenario.scenes) ? scenario.scenes : [];
   const scene = scenes[session.sceneIndex];
-  if (!scene) return [];
+  if (!scene) {
+    // 进行中即使场景缺失也给 2–4 条可直发兜底选项（只有已结束才允许为空）
+    return ['环顾四周，留意周围的动静', '停下来整理一下目前的线索', '和身边的人交换一下看法'];
+  }
   const out = [];
   const push = (raw) => {
     const text = Array.from(String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim()).slice(0, 32).join('');
@@ -110,14 +113,33 @@ function sanitizePlayerText(text) {
   return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 
-/** 进入某一幕：输出场景叙述、触发入场 SAN 检定、返回条目数组（多人时对 opts.characters 全员检定） */
+/** 是否只有「模组简介」素材（爬取条目没有完整正文） */
+function isIntroOnlyScenario(scenario, scene) {
+  const sc = scenario || {};
+  const src = sc.source || {};
+  if (src.onlyIntro) return true;
+  if (src.type !== 'crawl') return false;
+  const scenes = Array.isArray(sc.scenes) ? sc.scenes : [];
+  const cur = scene || scenes[0] || {};
+  return scenes.length === 1 && (/模组简介|简介/.test(String(cur.name || '')) || !(cur.clues || []).length);
+}
+
+/**
+ * 进入某一幕：输出场景叙述（第一幕正文即首条剧情事件；不再把 scenario.intro 塞进叙事流）、
+ * 触发入场 SAN 检定、返回条目数组（多人时对 opts.characters 全员检定）。
+ * 仅含模组简介的爬取条目会追加一条明确的系统提示，避免把简介伪装成正文。
+ */
 function enterScene(session, scenario, index, opts = {}) {
   const entries = [];
   const scene = scenario.scenes[index];
   if (!scene) return entries;
-  if (opts.first && scenario.intro) entries.push(newEntry('gm', scenario.intro));
   const body = `${scene.name}\n\n${scene.description}${scene.atmosphere ? '\n\n' + scene.atmosphere : ''}`;
-  entries.push(newEntry('gm', body, { sceneIntro: true, sceneName: scene.name }));
+  const introOnly = !!opts.first && isIntroOnlyScenario(scenario, scene);
+  entries.push(newEntry('gm', body, { sceneIntro: true, sceneName: scene.name, ...(introOnly ? { introOnly: true } : {}) }));
+  if (introOnly) {
+    entries.push(newEntry('system', '当前条目为模组简介，完整正文请导入；AI 守密人可据此即兴铺开，离线模板守秘会继续推进。', { introOnly: true }));
+    if (typeof session.introOnly === 'boolean') session.introOnly = true;
+  }
   if (!session.visited.includes(scene.id)) session.visited.push(scene.id);
   const chars = Array.isArray(opts.characters) && opts.characters.length ? opts.characters : [opts.character || session.character];
   const sc = scene.sanCheck;
@@ -237,4 +259,4 @@ function act(session, scenario, text, opts = {}) {
   return { entries, suggestions: suggestionsFor(session, scenario) };
 }
 
-module.exports = { newEntry, enterScene, act, suggestionsFor, allCluesFound, findUnfound, addStatus, SKILL_KEYWORDS };
+module.exports = { newEntry, enterScene, act, suggestionsFor, allCluesFound, findUnfound, addStatus, isIntroOnlyScenario, SKILL_KEYWORDS };

@@ -174,6 +174,7 @@ function buildSystemPrompt(session, scenario, settings) {
   const otherScenes = scenario.scenes.map((s, i) => `${i === session.sceneIndex ? '▶ ' : ''}${i + 1}. ${s.name}`).join('\n');
   const strict = settings.strictness || '按规则书';
   const scale = settings.narrativeScale || '标准';
+  const introOnly = !!(scenario && scenario.source && (scenario.source.onlyIntro || (scenario.source.type === 'crawl' && scenario.scenes && scenario.scenes.length === 1 && (!scenario.scenes[0].clues || !scenario.scenes[0].clues.length))));
 
   return `# 角色
 你是《克苏鲁的呼唤》第 7 版（CoC 7th）的守密人（Keeper），正在主持剧本《${scenario.title}》。你负责叙述世界、扮演所有 NPC、裁定行动是否成立、营造氛围。所有随机数与数值变更必须通过工具完成。
@@ -207,7 +208,9 @@ function buildSystemPrompt(session, scenario, settings) {
 
 # 当前游戏上下文
 - 剧本：${scenario.title}｜规则：${(scenario.meta && scenario.meta.rule) || 'CoC 7th'}｜年代/地域：${(scenario.meta && scenario.meta.era) || '未指定'} / ${(scenario.meta && scenario.meta.region) || '未指定'}
-- 开团导语：${scenario.intro || '（无）'}
+- 开团导语（仅作开场参考，不要当作已发生的正文重复复述）：${scenario.intro || '（无）'}
+- 条目性质：${introOnly ? '当前仅收录了模组简介、没有完整正文；请据此即兴铺开，第一幕以场景描述为起点，并在合适时提示玩家可导入完整模组正文。' : '完整度正常'}
+- 当前幕正文段落已作为最近事件记录在下方；本回合请从当前幕正文自然续写，不要以“简介/导语”作为剧情开头。
 - 真相（禁区，严禁透露）：${scenario.synopsis || '（无）'}
 - 幕进度：
 ${otherScenes}
@@ -406,7 +409,11 @@ async function actWithLLM({ session, scenario, text, settings, apiKey }) {
       usage.completion += data.usage.completion_tokens || 0;
     }
     const msg = data.choices && data.choices[0] && data.choices[0].message;
-    if (!msg) throw new Error('模型未返回消息');
+    if (!msg) {
+      // HTTP 200 但 choices 为空：重试一次，仍为空则明确报错（调用方会展示可见提示/模板兜底）
+      if (step === 0) { messages.push({ role: 'user', content: '（系统提示：请输出本轮旁白正文与“你们可以尝试：”选项。）' }); continue; }
+      throw new Error('模型未返回消息（choices 为空）');
+    }
     const toolCalls = msg.tool_calls || [];
     if (toolCalls.length) {
       messages.push({ role: 'assistant', content: msg.content || '', tool_calls: toolCalls });
@@ -431,18 +438,37 @@ async function actWithLLM({ session, scenario, text, settings, apiKey }) {
       continue;
     }
     narration = String(msg.content || '').trim();
-    break;
+    if (narration) break;
+  }
+
+  // 模型只返回工具/空正文：再试一次纯文本收尾（不携带 tools，避免继续调用）
+  if (!narration) {
+    try {
+      const data2 = await llm.chat({
+        settings, apiKey,
+        messages: [...messages, { role: 'user', content: '（系统提示：工具调用已结束。请直接输出本轮旁白正文，并以“**你们可以尝试：**”开头列出 3 条可执行行动选项，不要再调用工具。）' }],
+      });
+      if (data2.usage) {
+        usage.prompt += data2.usage.prompt_tokens || 0;
+        usage.completion += data2.usage.completion_tokens || 0;
+      }
+      const m2 = data2.choices && data2.choices[0] && data2.choices[0].message;
+      narration = String((m2 && m2.content) || '').trim();
+    } catch (e) {
+      console.warn('[AI GM] 空正文补写失败：', (e && e.message) || e);
+    }
   }
 
   if (session.finished && !narration) narration = '故事在此告一段落。';
-  if (!narration) narration = '守密人沉默了片刻，雾似乎更浓了……（模型未返回正文，可重试一次或检查模型配置）';
+  if (!narration) narration = '守密人本轮没有生成叙事，请重试。';
   session.tokenUsage = session.tokenUsage || { prompt: 0, completion: 0 };
   session.tokenUsage.prompt += usage.prompt;
   session.tokenUsage.completion += usage.completion;
 
   const { body, suggestions } = splitSuggestions(narration);
+  const finalBody = String(body || '').trim() || '守密人沉默了片刻，雾似乎更浓了……';
   // 旁白置前，工具产生的检定/线索/道具卡依次排在其后
-  entries.unshift(fallback.newEntry('gm', body));
+  entries.unshift(fallback.newEntry('gm', finalBody));
   return { entries, suggestions, usage };
 }
 

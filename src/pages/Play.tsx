@@ -21,6 +21,9 @@ export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
   const [saveToSheet, setSaveToSheet] = useState(true);
   const streamRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const busyRef = useRef(false);
+  const stickRef = useRef(true);
+  const typeStartRef = useRef(0);
 
   // 初次加载（gameId 为空时自动打开最近一局）
   useEffect(() => {
@@ -47,24 +50,41 @@ export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
     return () => { alive = false; };
   }, [gameId]);
 
-  // 打字机效果
+  // 打字机效果：基于起始时间推进（后台节流不会卡半截）；最长 8 秒自动补齐；窗口失焦/隐藏直接显示全文
   useEffect(() => {
     if (!typing) return;
+    typeStartRef.current = typeStartRef.current || performance.now();
     if (typing.shown >= typing.full.length) {
-      const t = setTimeout(() => setTyping(null), 350);
+      const t = setTimeout(() => setTyping(null), 300);
       return () => clearTimeout(t);
     }
-    const t = setTimeout(() => {
-      setTyping((prev) => (prev ? { ...prev, shown: Math.min(prev.full.length, prev.shown + 4) } : prev));
-    }, 18);
-    return () => clearTimeout(t);
-  }, [typing]);
+    const tick = () => {
+      setTyping((prev) => {
+        if (!prev) return prev;
+        const elapsed = performance.now() - (typeStartRef.current || performance.now());
+        if (elapsed > 8000) return null;
+        const target = Math.min(prev.full.length, Math.max(prev.shown + 3, Math.ceil((elapsed / 1200) * prev.full.length)));
+        return { ...prev, shown: target };
+      });
+    };
+    const t = setInterval(tick, 40);
+    const revealAll = () => { if (document.hidden) setTyping(null); };
+    const onBlur = () => { /* 失焦时放慢但不至于卡住：下一 tick 仍按时间推进 */ };
+    document.addEventListener('visibilitychange', revealAll);
+    window.addEventListener('blur', onBlur);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', revealAll); window.removeEventListener('blur', onBlur); };
+  }, [typing && typing.id, typing && typing.full]);
 
-  // 自动滚动到底部
+  // 自动滚动：只有用户停留在底部时才跟随新内容；阅读历史时不打扰
+  const onStreamScroll = () => {
+    const el = streamRef.current;
+    if (!el) return;
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  };
   useEffect(() => {
     const el = streamRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [session && session.log ? session.log.length : 0, typing && typing.shown, busy]);
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [session && session.log ? session.log.length : 0, typing && typing.shown, busy, settleResult]);
 
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t); }, [toast]);
 
@@ -116,7 +136,9 @@ export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
 
   const send = async (raw?: string) => {
     const text = (raw != null ? raw : input).trim();
-    if (!text || busy || !session || session.finished || pendingInterlude || settleResult) return;
+    if (!text || busyRef.current || busy || !session || session.finished || pendingInterlude || settleResult) return;
+    busyRef.current = true;
+    stickRef.current = true;
     setBusy(true); setErr(''); setTyping(null);
     const prevLen = session.log.length;
     setSession((prev: any) => (prev ? { ...prev, log: [...prev.log, { id: 'tmp_' + Date.now(), t: Date.now(), type: 'player', text }] } : prev));
@@ -124,26 +146,30 @@ export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
     try {
       const s = await call('games:act', { gameId: session.id, text });
       const added: any[] = (s.log || []).slice(prevLen);
-      const gm = [...added].reverse().find((e: any) => e.type === 'gm');
+      const gm = [...added].reverse().find((e: any) => e.type === 'gm' && String(e.text || '').trim());
+      typeStartRef.current = 0;
       if (gm && !gm.meta?.ending && String(gm.text).length > 20) setTyping({ id: gm.id, full: gm.text, shown: 0 });
+      if (Array.isArray(added) && !added.length) setErr('守密人没有返回新内容，请重试或检查模型配置');
       setSession(s);
     } catch (e) {
       setErr(errMsg(e));
       setInput(text);
+      setTyping(null);
       try { const s2 = await call('games:get', session.id); setSession(s2); } catch (_) { /* ignore */ }
     } finally {
+      busyRef.current = false;
       setBusy(false);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   };
 
   const rewind = async () => {
-    if (!session || busy || settleBusy) return;
+    if (!session || busyRef.current || busy || settleBusy) return;
     if (!session.snapshots || session.snapshots.length === 0) { setErr('已经是本局最初的状态，无法继续回退'); return; }
     if (!window.confirm('回退到上一次行动之前？这之后发生的对话、检定与线索都会被丢弃。')) return;
     try {
       const r = await call('games:rewind', session.id);
-      if (r && r.session) { setSession(r.session); setTyping(null); setSettleResult(null); setToast(r.message || '已回退'); setErr(''); }
+      if (r && r.session) { setSession(r.session); setTyping(null); setSettleResult(null); typeStartRef.current = 0; setToast(r.message || '已回退'); setErr(''); }
     } catch (e) { setErr(errMsg(e)); }
   };
 
@@ -155,7 +181,7 @@ export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
   };
 
   const fillInput = (s: string) => {
-    if (busy) return;
+    if (busyRef.current || busy) return;
     setInput(s);
     requestAnimationFrame(() => inputRef.current?.focus());
   };
@@ -199,7 +225,7 @@ export default function Play({ gameId, nav }: { gameId: string; nav: Nav }) {
 
         {/* 中：叙事流 */}
         <section className="play-center">
-          <div className="stream" ref={streamRef}>
+          <div className="stream" ref={streamRef} onScroll={onStreamScroll}>
             {(session.log || []).map((e: any) => <EntryView key={e.id} e={e} typing={typing} />)}
             {busy && (
               <div className="entry entry-gm thinking">

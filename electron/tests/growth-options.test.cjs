@@ -56,12 +56,13 @@ function makeSoloSession(sessionChar) {
 }
 
 function makeRoomSnapshotState(game, members) {
+  const full = typeof game.fullState === 'function' ? game.fullState() : game.publicState();
   return {
-    code: '123456', phase: game.session && game.session.finished ? 'ended' : 'playing', mode: 'ai',
+    code: '123456', phase: full.phase || 'playing', mode: 'ai',
     options: {}, relay: false, seq: 5,
-    scenario: game.publicState().scenario,
+    scenario: full.scenario || game.publicState().scenario,
     members: members.map((m) => ({ playerId: m.playerId, name: m.name, isHost: !!m.isHost, ready: true, online: m.online !== false, isGM: false, character: m.character })),
-    gameState: game.publicState(),
+    gameState: full,
   };
 }
 
@@ -387,98 +388,137 @@ test('单机回溯：幕间待结算/已结算都能随回溯撤销（角色、�
   }
 });
 
-/* ============================== 联机 RoomGame ============================== */
+/* ============================== 联机 RoomGame（v0.5 分线） ============================== */
 
 async function findClueInRoom(game, playerId, text, clueId) {
   for (let i = 0; i < 30; i += 1) {
     // eslint-disable-next-line no-await-in-loop
     const r = await game.handleAction(playerId, text);
-    if (game.session.cluesFound.includes(clueId)) return r;
+    if (game.lineOf(playerId).cluesFound.includes(clueId)) return r;
   }
   throw new Error('未能在 30 次内发现线索 ' + clueId);
 }
 
-test('联机：换幕开启幕间待结算、禁止行动、每人独立结算、上级投影不泄露他人 ticks/技能', async () => {
+test('联机分线：A/B 各自剧情线、投影隔离、幕间成长与选项互不影响', async () => {
   const A = makeChar('林默', { hp: 10, hpMax: 10, san: 65, mp: 13, mpMax: 13, skills: [{ name: '侦查', value: 70 }, { name: '聆听', value: 55 }] });
-  const B = makeChar('周澜', { hp: 8, hpMax: 8, san: 70, mp: 11, mpMax: 11, skills: [{ name: '心理学', value: 50 }] });
+  const B = makeChar('周澜', { hp: 8, hpMax: 8, san: 70, mp: 11, mpMax: 11, skills: [{ name: '心理学', value: 50 }], items: ['手电筒', '旧照片'] });
   const game = new RoomGame({ scenario: clone(BUILTIN_SCENARIO), mode: 'ai', settings: { useAI: false }, apiKey: '', hasKey: false });
   game.start([
     { playerId: 'pA', name: '甲', isHost: true, isGM: false, character: A },
     { playerId: 'pB', name: '乙', isHost: false, isGM: false, character: B },
   ]);
+  const lineA = game.lineOf('pA');
+  const lineB = game.lineOf('pB');
+  assert.ok(lineA && lineB && lineA !== lineB, '每人一条独立 Line');
+  // 开局：每人首条都是第一幕正文，不含 intro
+  for (const line of [lineA, lineB]) {
+    assert.equal(line.log[0].type, 'gm');
+    assert.equal(line.log[0].meta.sceneIntro, true);
+    assert.notEqual(line.log[0].text, game.scenario.intro);
+  }
+
+  const aTurnBefore = lineA.turn;
   await findClueInRoom(game, 'pA', '用【侦查】查看码头的木桩', 's1c1');
+  assert.ok(lineA.cluesFound.includes('s1c1'));
+  assert.equal(lineB.cluesFound.length, 0, 'A 的线索不进入 B 的线');
+  assert.equal(lineB.log.some((e) => e.type === 'player' || e.type === 'clue' || e.type === 'check'), false, 'A 的行动/检定/线索不进入 B 的日志');
+  const aTurnAfterClue = lineA.turn;
+  assert.ok(aTurnAfterClue > aTurnBefore);
+  assert.equal(lineB.turn, 0);
 
-  const adv = game.handleGmAction('pA', { kind: 'advance' });
+  // A 推进下一幕：仅 A 的线换幕并进入幕间待结算；B 仍在第一幕且正常行动
+  const adv = game.handleGmAction('gmHost', { kind: 'advance', linePlayerId: 'pA' });
+  assert.equal(adv.linePlayerId, 'pA');
   assert.ok(adv.entries.some((e) => e.type === 'system' && /幕间 · 成长结算/.test(e.text)));
-  assert.equal(game.session.sceneIndex, 1);
-  const st = game.publicState();
-  assert.equal(st.interlude.status, 'pending');
-  assert.deepEqual(st.interlude.pending.slice().sort(), ['pA', 'pB']);
-  assert.deepEqual(st.suggestions, []);
-  const tickA = st.interlude.byPlayer.pA.skills.map((s) => s.name);
-  assert.ok(tickA.includes('侦查'), 'A 本幕成功使用过侦查，应打勾');
-  assert.deepEqual(st.interlude.byPlayer.pB.skills, []);
+  assert.equal(lineA.sceneIndex, 1);
+  assert.equal(lineA.interlude.status, 'pending');
+  assert.deepEqual(lineA.interlude.pending, ['pA']);
+  assert.deepEqual(lineA.suggestions, []);
+  assert.equal(lineB.sceneIndex, 0);
+  assert.equal(lineB.interlude, null);
+  assert.ok(lineB.suggestions.length >= 2 && lineB.suggestions.length <= 4, 'B 不受 A 换幕影响，仍有下一轮选项');
 
-  // 行动门禁
-  const blocked = await game.handleAction('pB', '我上楼看看');
-  const turnBefore = game.session.turn;
-  assert.equal(blocked.entries[0].type, 'system');
-  assert.match(blocked.entries[0].text, /请先完成幕间成长结算/);
-  assert.equal(game.session.turn, turnBefore);
-
-  // 投影：宾客 B 看不到 A 的 ticks/角色 skill 表/完整结果
-  const members = game.participants().map((p) => ({ playerId: p.playerId, name: p.name, isHost: p.name === '甲', online: true, character: p.character }));
+  // 投影：每人只看到自己的线；宾客/他人不拿他人技能、属性；本人角色卡含完整展示字段
+  const members = [
+    { playerId: 'pA', name: '甲', isHost: true, ready: true, online: true, character: { ...A, id: 'cA' } },
+    { playerId: 'pB', name: '乙', isHost: false, ready: true, online: true, character: { ...B, id: 'cB' } },
+  ];
   const roomLike = makeRoomSnapshotState(game, members);
   const snapB = P.buildSnapshot(roomLike, 'pB');
+  assert.equal(snapB.sceneIndex, 0);
+  assert.ok(snapB.log.every((e) => !(e.type === 'player' && e.meta && e.meta.name === '甲')), 'B 快照不含 A 的行动');
+  assert.equal(snapB.cluesFound.length, 0);
+  assert.equal(snapB.interlude, null);
+  assert.ok(snapB.suggestions.length >= 2, 'B 快照有选项');
+  assert.equal(JSON.stringify(snapB).includes('s1c1'), false, 'B 快照不含 A 的线索');
+  const bSelf = snapB.members.find((m) => m.playerId === 'pB').character;
+  assert.equal(bSelf.STR, B.STR);
+  assert.equal(bSelf.EDU, B.EDU);
+  assert.equal(bSelf.age, B.age);
+  assert.deepEqual(bSelf.items, B.items);
+  assert.ok(Array.isArray(bSelf.skills) && bSelf.skills.length > 0);
+  const aInB = snapB.members.find((m) => m.playerId === 'pA').character;
+  assert.equal(aInB.skills, undefined, '他人技能表不下发');
+  assert.equal(aInB.STR, undefined, '他人属性不下发');
+  assert.equal(JSON.stringify(snapB).includes('"value":70'), false);
+
   const snapA = P.buildSnapshot(roomLike, 'pA');
-  assert.ok(snapB.interlude && snapB.interlude.status === 'pending');
-  assert.equal('byPlayer' in snapB.interlude, false, '宾客 interlude 不应带 byPlayer');
-  assert.deepEqual(snapB.interlude.my.ticks, []);
-  assert.equal(snapA.interlude.byPlayer.pA.skills.length, 1, '房主可见完整 ticks');
-  const jsonB = JSON.stringify(snapB);
-  assert.equal(jsonB.includes('byPlayer'), false);
-  assert.equal(jsonB.includes('"value":70'), false, '宾客快照不应含 A 的技能数值');
-  assert.equal(snapB.members.find((m) => m.name === '甲').character.skills, undefined, '他人技能表仍不下发');
-  assert.equal(JSON.stringify(snapB.interlude).includes('skills'), false, '幕间宾客观不含他人 ticks/技能');
-  assert.equal(JSON.stringify(snapB.interlude).includes('byPlayer'), false);
-  assert.equal(JSON.stringify(P.guestView(roomLike.gameState)).includes('byPlayer'), false);
+  assert.equal(snapA.sceneIndex, 1);
+  assert.deepEqual(snapA.suggestions, []);
+  assert.ok(snapA.interlude && snapA.interlude.status === 'pending');
+  assert.equal('byPlayer' in snapA.interlude, false, '快照不含 byPlayer 原表');
+  assert.ok(snapA.interlude.my.ticks.some((t) => t.name === '侦查'));
+  assert.equal(JSON.stringify(snapA).includes('byPlayer'), false);
+  assert.equal(JSON.stringify(snapA).includes('旧照片'), false, 'A 快照不含 B 的物品');
 
-  // B 先结算：只改 B 角色，A 不变；state 保留 pending 的 A，B 已 settled
-  const aBefore = clone(game.session.participants[0].character);
-  const bBefore = clone(game.session.participants[1].character);
-  const rb = game.handleInterlude('pB', 'roll', { rng: () => 0 });
-  assert.equal(rb.done, false);
-  assert.equal(rb.summary.players[0].playerId, 'pB');
-  assert.deepEqual(rb.summary.players[0].skills, [], 'B 本幕没有成功技能');
-  assert.deepEqual(game.session.participants[0].character, aBefore, '结算 B 不应改动 A');
-  assert.equal(game.session.participants[1].character.san, bBefore.san + 1, 'B 应获得 SAN +1 的幕间休整');
-  assert.equal(game.publicState().interlude.status, 'pending');
-  assert.deepEqual(game.publicState().interlude.pending, ['pA']);
-  assert.deepEqual(game.publicState().interlude.settled, ['pB']);
-  // B 重连快照能看到自己的结果（等待队友）
-  const snapB2 = P.buildSnapshot(makeRoomSnapshotState(game, members), 'pB');
-  assert.ok(snapB2.interlude.my.result && snapB2.interlude.my.result.recovery);
-  assert.equal(P.buildSnapshot(makeRoomSnapshotState(game, members), 'pA').interlude.byPlayer.pA.result, null);
-  assert.throws(() => game.handleInterlude('pB', 'roll'), /已经结算过|当前没有待结算/);
+  // B 在 A 的幕间待结算时仍可正常行动；A 被自己的幕间门禁拦截且得到可见系统提示
+  const bAct = await game.handleAction('pB', '用【心理学】观察四周');
+  assert.equal(bAct.entries[0].type, 'player');
+  assert.equal(lineB.turn, 1);
+  assert.equal(lineA.turn, aTurnAfterClue, 'B 的行动不推进 A 的回合');
+  assert.equal(lineB.log.some((e) => e.meta && e.meta.name === '甲'), false);
+  const turnBefore = lineA.turn;
+  const blocked = await game.handleAction('pA', '我上楼看看');
+  assert.equal(blocked.entries[0].type, 'system');
+  assert.match(blocked.entries[0].text, /请先完成幕间成长结算/);
+  assert.equal(lineA.turn, turnBefore, '被门禁拦截时不应推进回合');
+  assert.ok(lineA.log.some((e) => e.type === 'system' && /请先完成幕间成长结算/.test(e.text)), '拒绝提示写入该玩家线日志');
 
-  // A 结算：done（保留结果给最后结算者），下次行动清除
+  // A 先结算：只改 A 角色；B 不变；done 保留结果但选项立即恢复（修复结算后无选项）
+  const aCharBefore = clone(lineA.character);
+  const bCharBefore = clone(lineB.character);
   const ra = game.handleInterlude('pA', 'roll', { rng: () => 0 });
   assert.equal(ra.done, true);
   assert.equal(ra.summary.players[0].playerId, 'pA');
-  assert.ok(ra.summary.players[0].skills.some((s) => s.name === '侦查' && s.improved && s.to === 71));
-  assert.equal(game.publicState().interlude.status, 'done');
-  assert.equal(game.publicState().phase, 'playing');
-  assert.ok(game.log.filter((e) => e.type === 'growth').length >= 2);
-  assert.match(game.exportMarkdown(), /> 【幕间成长】/);
+  assert.ok(ra.summary.players[0].skills.some((x) => x.name === '侦查' && x.improved && x.to === 71));
+  assert.deepEqual(lineB.character, bCharBefore, '结算 A 不应改动 B');
+  assert.equal(lineA.character.san, aCharBefore.san + 1);
+  assert.equal(lineA.interlude.status, 'done');
+  assert.ok(lineA.suggestions.length >= 2 && lineA.suggestions.length <= 4, '结算 done 后应立即恢复下一幕选项');
+  assert.ok(ra.suggestions.length >= 2);
+  // done 状态的快照仍带结果且选项不再被压制
+  const snapA2 = P.buildSnapshot(makeRoomSnapshotState(game, members), 'pA');
+  assert.equal(snapA2.interlude.status, 'done');
+  assert.ok(snapA2.interlude.my.result && snapA2.interlude.my.result.recovery);
+  assert.ok(snapA2.suggestions.length >= 2 && snapA2.suggestions.length <= 4, 'done 不应清空快照建议');
+  assert.throws(() => game.handleInterlude('pA', 'roll'), /当前没有待结算/);
 
-  // 下一次行动清除 done 幕间并恢复建议
-  const next = await game.handleAction('pB', '用【心理学】观察四周');
-  assert.equal(game.publicState().interlude, null);
+  // 待结算期间的拒绝提示保持可见（pending 时选项为空）；下一次行动清除 done 幕间并继续
+  assert.deepEqual(blocked.suggestions, [], 'pending 幕间期间仍不显示选项');
+  const next = await game.handleAction('pA', '用【聆听】听一听周围的动静');
+  assert.equal(lineA.interlude, null);
   assert.equal(next.finished, false);
-  assert.ok(game.publicState().suggestions.length >= 2 && game.publicState().suggestions.length <= 4);
+  assert.ok(lineA.suggestions.length >= 2 && lineA.suggestions.length <= 4);
+  assert.equal(lineB.sceneIndex, 0, 'A 的后续行动不影响 B 的线');
+
+  const md = game.exportMarkdown();
+  assert.match(md, /调查员线：甲/);
+  assert.match(md, /调查员线：乙/);
+  assert.match(md, /> 【幕间成长】/);
 });
 
-test('联机：离线队友在其余人结算后由房主端自动代结算；终幕幕间 final 标记与结束态保持', async () => {
+test('联机分线：结局只影响本人线；人类 GM 可按目标线操作/回退/发全体旁白；终幕结算后选项清空', async () => {
+  // AI 模式：B 的线走到结局不影响 A
   const A = makeChar('林默');
   const B = makeChar('周澜', { hp: 8, hpMax: 8 });
   const game = new RoomGame({ scenario: clone(BUILTIN_SCENARIO), mode: 'ai', settings: { useAI: false }, apiKey: '', hasKey: false });
@@ -486,59 +526,72 @@ test('联机：离线队友在其余人结算后由房主端自动代结算；�
     { playerId: 'pA', name: '甲', isHost: true, isGM: false, character: A },
     { playerId: 'pB', name: '乙', isHost: false, isGM: false, character: B },
   ]);
-  game.handleGmAction('pA', { kind: 'advance' });
-  assert.equal(game.publicState().interlude.status, 'pending');
-  const r = game.handleInterlude('pA', 'skip', { offlineIds: ['pB'], rng: () => 0 });
-  assert.equal(r.done, true);
-  assert.deepEqual(r.summary.players[0].skills, [], 'skip 不成长技能');
-  const st = game.publicState();
-  assert.equal(st.interlude.status, 'done');
-  assert.deepEqual(st.interlude.pending, []);
-  assert.ok(st.interlude.byPlayer.pB.result && st.interlude.byPlayer.pB.result.skipped === false, '离线队友按 roll 自动代结算');
-  assert.equal(st.interlude.byPlayer.pA.result.skipped, true);
+  const lineA = game.lineOf('pA');
+  const lineB = game.lineOf('pB');
+  lineB.sceneIndex = game.scenario.scenes.length - 1;
+  const fin = game.handleGmAction('gmHost', { kind: 'finish', linePlayerId: 'pB', text: '乙线的灯塔熄灭了。' });
+  assert.equal(fin.finished, true);
+  assert.equal(lineB.finished, true);
+  assert.equal(lineB.interlude && lineB.interlude.status, 'pending', 'B 线终幕触发自己的幕间');
+  assert.equal(lineB.interlude.final, true);
+  assert.equal(lineA.finished, false, 'A 的线不受 B 结局影响');
+  assert.equal(lineA.interlude, null);
+  assert.ok(lineA.suggestions.length >= 2, 'A 仍有下一轮选项');
+  const stillBFree = await game.handleAction('pA', '我继续在码头查看');
+  assert.equal(stillBFree.entries[0].type, 'player');
+  assert.equal(lineA.finished, false);
 
-  // 终幕：达到结局时创建 final 幕间，结算后 finished 仍保持
+  const rb = game.handleInterlude('pB', 'skip', { rng: () => 0 });
+  assert.equal(rb.done, true);
+  assert.equal(rb.finished, true);
+  assert.deepEqual(rb.suggestions, [], '已结束的线不再给选项');
+  assert.equal(lineB.interlude.status, 'done');
+  assert.equal(twoLinesFinished(game), false, '只有 B 线结束，整场仍在进行');
+
+  // 人类守密人模式：GM 可选择目标线操作；公共旁白发全体
   const g2 = new RoomGame({ scenario: clone(BUILTIN_SCENARIO), mode: 'human', settings: { useAI: false }, apiKey: '', hasKey: false });
   g2.start([
-    { playerId: 'p1', name: '甲', isHost: false, isGM: false, character: makeChar('林默') },
-    { playerId: 'p2', name: '乙', isHost: false, isGM: false, character: makeChar('周澜') },
-  ]);
-  g2.session.sceneIndex = g2.scenario.scenes.length - 1;
-  const fin = g2.handleGmAction('gmHost', { kind: 'finish', text: '灯塔熄灭了。' });
-  assert.equal(fin.finished, true);
-  assert.equal(g2.publicState().phase, 'ended');
-  assert.ok(g2.publicState().interlude && g2.publicState().interlude.final === true);
-  assert.throws(() => g2.handleGmAction('gmHost', { kind: 'narrate', text: '尾声' }), /请先完成幕间成长结算/);
-  g2.handleInterlude('p1', 'skip');
-  g2.handleInterlude('p2', 'skip');
-  assert.equal(g2.publicState().finished, true);
-  assert.equal(g2.publicState().interlude.status, 'done');
-  assert.equal(g2.publicState().suggestions.length, 0);
-});
-
-test('联机：人类守密人推进幕触发幕间（不含 GM），回退清算幕间', async () => {
-  const game = new RoomGame({ scenario: clone(BUILTIN_SCENARIO), mode: 'human', settings: { useAI: false }, apiKey: '', hasKey: false });
-  game.start([
     { playerId: 'p1', name: '乙', isHost: false, isGM: false, character: makeChar('周澜') },
     { playerId: 'p2', name: '丙', isHost: false, isGM: false, character: makeChar('陈屿') },
   ]);
-  game.handleGmAction('gmHost', { kind: 'advance' });
-  const st = game.publicState();
-  assert.equal(st.sceneIndex, 1);
-  assert.ok(st.interlude && st.interlude.status === 'pending');
-  assert.deepEqual(st.interlude.pending.slice().sort(), ['p1', 'p2']);
-  assert.equal('gmHost' in st.interlude.byPlayer, false);
-  assert.deepEqual(st.suggestions, []);
+  const l1 = g2.lineOf('p1');
+  const l2 = g2.lineOf('p2');
+  // 公共旁白：写入两条线
+  const bc = g2.handleGmAction('gmHost', { kind: 'narrate', text: '远处传来一声钟响。', broadcast: true });
+  assert.deepEqual(Object.keys(bc.targets).sort(), ['p1', 'p2']);
+  assert.ok(l1.log.some((e) => e.text === '远处传来一声钟响。'));
+  assert.ok(l2.log.some((e) => e.text === '远处传来一声钟响。'));
 
-  // 回退：清空幕间、回到第一幕、选项恢复
-  const rw = game.handleGmAction('gmHost', { kind: 'rewind' });
+  // 只对 p1 推进：p1 幕间待结算，p2 仍第一幕
+  g2.handleGmAction('gmHost', { kind: 'advance', linePlayerId: 'p1' });
+  assert.equal(l1.sceneIndex, 1);
+  assert.ok(l1.interlude && l1.interlude.status === 'pending');
+  assert.equal(l2.sceneIndex, 0);
+  assert.equal(l2.interlude, null);
+  assert.throws(() => g2.handleGmAction('gmHost', { kind: 'narrate', linePlayerId: 'p1', text: '待结算时不能旁白' }), /请先完成幕间成长结算/);
+  // 对 p2 检定：只进入 p2 的日志/角色
+  const chk = g2.handleGmAction('gmHost', { kind: 'check', linePlayerId: 'p2', skill: '侦查', difficulty: 'regular' });
+  assert.ok(chk.entries.some((e) => e.type === 'check' && e.meta.actorName === '丙' && /侦查检定/.test(e.text)));
+  assert.equal(l2.log.some((e) => e.type === 'check' && e.meta.kind === 'skill'), true);
+  assert.equal(l1.log.some((e) => e.type === 'check' && e.meta.kind === 'skill'), false, 'GM 对 p2 的技能检定不串入 p1 的线');
+  // 推进后回退 p1：仅回退 p1 的幕间/场景，选项恢复
+  const rw = g2.handleGmAction('gmHost', { kind: 'rewind', linePlayerId: 'p1' });
   assert.equal(rw.finished, false);
-  assert.equal(game.session.sceneIndex, 0);
-  assert.equal(game.publicState().interlude, null);
-  assert.ok(game.publicState().suggestions.length >= 2, '回退后应恢复行动选项');
-  const act = await game.handleAction('p1', '我四处看看');
+  assert.equal(l1.sceneIndex, 0);
+  assert.equal(l1.interlude, null);
+  assert.ok(l1.suggestions.length >= 2);
+  assert.equal(l2.sceneIndex, 0);
+  // 单独结束 p2：l1 仍可继续
+  g2.handleGmAction('gmHost', { kind: 'finish', linePlayerId: 'p2', text: '丙线的结局。' });
+  assert.equal(l2.finished, true);
+  assert.equal(l1.finished, false);
+  const act = await g2.handleAction('p1', '我四处看看');
   assert.equal(act.entries[0].type, 'player');
 });
+
+function twoLinesFinished(game) {
+  return Object.values(game.session.lines).every((l) => l.finished);
+}
 
 /* ============================== 协议 / Hub ============================== */
 

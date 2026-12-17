@@ -4,6 +4,11 @@
  * - 直连模式：跑在房主主进程，配合内嵌 ws 服务；
  * - 中继模式：跑在 server/index.cjs，负责房间码分配、成员管理、消息路由与事件广播。
  * 通过注入的 send(clientId, msg) 与 onGameIntent(roomCode, clientId, playerId, msg) 与上层交互。
+ *
+ * v0.5 分线：
+ * - publishEvent(roomCode, event, { toPlayerId })：带收件人的定向事件只发给该玩家；缺省为公共广播。
+ * - replayFor(room, lastSeq, playerId)：只补发公共事件 + 该玩家私人事件。
+ * - 房主（中继 agent）离线宽限去抖：短暂断开不立即广播，超时后只提示一次；60s 后由上层超时散房。
  */
 const crypto = require('node:crypto');
 const P = require('./protocol.cjs');
@@ -22,11 +27,19 @@ function publicScenario(scenario) {
     id: String(sc.id || ''),
     title: String(sc.title || '未命名剧本').slice(0, 80),
     meta: sc.meta && typeof sc.meta === 'object' ? P.clone(sc.meta) : {},
+    intro: String(sc.intro || '').slice(0, 4000),
     scenes: (Array.isArray(sc.scenes) ? sc.scenes : []).map((s) => ({ name: String((s && s.name) || '').slice(0, 80) })),
     npcs: (Array.isArray(sc.npcs) ? sc.npcs : []).map((n) => ({
       id: n.id, name: String(n.name || '').slice(0, 40), role: String(n.role || 'NPC').slice(0, 30), description: String(n.description || '').slice(0, 400),
     })),
   };
+}
+
+function wireEvent(ev) {
+  if (!ev || typeof ev !== 'object') return ev;
+  const out = {};
+  for (const k of Object.keys(ev)) if (k !== '_to') out[k] = ev[k];
+  return out;
 }
 
 class RoomHub {
@@ -39,6 +52,7 @@ class RoomHub {
     this.now = typeof opts.now === 'function' ? opts.now : () => Date.now();
     this.relay = !!opts.relay;
     this.randInt = opts.randInt;
+    this.agentGraceNoticeMs = Number.isFinite(Number(opts.agentGraceNoticeMs)) ? Math.max(0, Number(opts.agentGraceNoticeMs)) : LIMITS.agentGraceNoticeMs;
     this.rooms = new Map();
     this.conns = new Map(); // clientId -> { roomCode, playerId|null, agent? }
     this.joinFails = new Map(); // ip -> { count, firstAt, blockedUntil }
@@ -84,6 +98,9 @@ class RoomHub {
       gameState: null,
       agentClientId: null,
       agentOfflineAt: 0,
+      agentOfflineAnnounced: false,
+      agentNoticeTimer: null,
+      gmView: {},
       closed: false,
       createdAt: this.now(),
       startedAt: 0,
@@ -104,13 +121,26 @@ class RoomHub {
     }));
   }
 
+  _clearAgentNotice(room) {
+    if (room.agentNoticeTimer) {
+      clearTimeout(room.agentNoticeTimer);
+      room.agentNoticeTimer = null;
+    }
+  }
+
   attachHostAgent(code, clientId) {
     const room = this.getRoom(code);
     if (!room) return false;
+    this._clearAgentNotice(room);
+    const prev = room.agentClientId;
+    const wasOffline = !!room.agentOfflineAt;
+    const announced = !!room.agentOfflineAnnounced;
     room.agentClientId = clientId;
+    room.agentOfflineAt = 0;
+    room.agentOfflineAnnounced = false;
     this.conns.set(clientId, { roomCode: room.code, playerId: null, agent: true });
-    if (room.agentOfflineAt) {
-      room.agentOfflineAt = 0;
+    // 宽限期内重连：不广播任何离线/上线噪声；已经提示过离线后才补一条“已重新连接”
+    if (wasOffline && announced && prev !== clientId) {
       this.publishEvent(room.code, { type: 'system', text: '房主已重新连接。' });
     }
     return true;
@@ -120,6 +150,7 @@ class RoomHub {
     const room = this.getRoom(code);
     if (!room || room.closed) return;
     room.closed = true;
+    this._clearAgentNotice(room);
     const targets = [];
     for (const m of room.members) if (m.clientId) targets.push(m.clientId);
     if (room.agentClientId) targets.push(room.agentClientId);
@@ -213,7 +244,7 @@ class RoomHub {
     }
 
     this.conns.set(clientId, { roomCode: room.code, playerId: member.playerId });
-    const missed = this.replayFor(room, lastSeq);
+    const missed = this.replayFor(room, lastSeq, member.playerId);
     this.send(clientId, {
       t: 'room:joined',
       you: { playerId: member.playerId, name: member.name, isHost: member.isHost, isGM: member.isGM, resumeToken: member.resumeToken },
@@ -224,11 +255,14 @@ class RoomHub {
     return { roomCode: room.code, playerId: member.playerId, isHost: member.isHost };
   }
 
-  replayFor(room, lastSeq) {
+  /** 只补发公共事件 + 该玩家私人事件（且仅缓冲区内） */
+  replayFor(room, lastSeq, playerId) {
     if (lastSeq == null) return [];
     if (lastSeq > room.seq) return [];
     if (room.seq - lastSeq > LIMITS.replay) return [];
-    return room.events.filter((e) => e.seq > lastSeq);
+    return room.events
+      .filter((e) => e.seq > lastSeq && (!e._to || e._to === playerId))
+      .map(wireEvent);
   }
 
   /* ------------------------------- 消息分发 ------------------------------- */
@@ -261,9 +295,11 @@ class RoomHub {
         return;
       }
       case 'room:act': {
-        if (room.phase !== 'playing') return this.err(clientId, 'BAD_STATE');
+        if (room.phase !== 'playing' && room.phase !== 'ended') return this.err(clientId, 'BAD_STATE');
         if (member.isGM) return this.err(clientId, 'BAD_STATE');
-        if (room.gameState && room.gameState.finished) return this.err(clientId, 'BAD_STATE');
+        const line = room.gameState && room.gameState.lines ? room.gameState.lines[member.playerId] : null;
+        if (line && line.finished) return this.err(clientId, 'BAD_STATE');
+        if (!line && room.gameState && room.gameState.finished) return this.err(clientId, 'BAD_STATE');
         const raw = String(msg.text == null ? '' : msg.text);
         const text = P.sanitizeText(raw, LIMITS.act + 1);
         if (!text) return this.err(clientId, 'BAD_MESSAGE');
@@ -280,6 +316,7 @@ class RoomHub {
       }
       case 'room:dice': {
         if (room.phase !== 'playing') return this.err(clientId, 'BAD_STATE');
+        if (member.isGM) return this.err(clientId, 'BAD_STATE');
         const expr = P.sanitizeText(msg.expr || '1d100', 40).replace(/\n/g, ' ') || '1d100';
         const reason = P.sanitizeText(msg.reason || '', 80).replace(/\n/g, ' ');
         this.onGameIntent(room.code, clientId, member.playerId, { t: 'room:dice', expr, reason });
@@ -352,9 +389,19 @@ class RoomHub {
         this.broadcastPresence(room);
         return;
       }
+      case 'room:gmView': {
+        // 人类守密人 GM 切换查看/操作的玩家线（仅影响自己的快照）
+        if (!member.isHost || room.mode !== 'human') return this.err(clientId, 'NOT_HOST');
+        if (room.phase !== 'playing' && room.phase !== 'ended') return this.err(clientId, 'BAD_STATE');
+        const target = room.members.find((m) => m.playerId === msg.playerId && !m.isGM);
+        if (!target) return this.err(clientId, 'BAD_MESSAGE');
+        room.gmView[member.playerId] = target.playerId;
+        this.broadcastState(room);
+        return;
+      }
       case 'room:gmAction': {
         if (!member.isHost || room.mode !== 'human') return this.err(clientId, 'NOT_HOST');
-        if (room.phase !== 'playing') return this.err(clientId, 'BAD_STATE');
+        if (room.phase !== 'playing' && room.phase !== 'ended') return this.err(clientId, 'BAD_STATE');
         this.onGameIntent(room.code, clientId, member.playerId, Object.assign({}, msg));
         return;
       }
@@ -370,25 +417,42 @@ class RoomHub {
 
   /* ------------------------------ 事件与状态 ------------------------------ */
 
-  publishEvent(roomCode, event) {
+  /**
+   * 发布事件：缺省广播给所有在线成员；opts.toPlayerId 指定时只发给该玩家（私密叙事/检定/选项/幕间）。
+   * 事件记录保留内部 _to 供重连补发过滤，发送前去除。
+   */
+  publishEvent(roomCode, event, opts = {}) {
     const room = this.getRoom(roomCode);
     if (!room) return null;
     room.seq += 1;
+    const to = opts && opts.toPlayerId ? String(opts.toPlayerId) : null;
     const ev = Object.assign({}, P.clone(event || {}), { seq: room.seq, t: (event && event.t) || this.now() });
     if (ev.type === 'player') ev.type = 'action';
-    room.events.push(ev);
+    const stored = Object.assign({}, ev, { _to: to });
+    room.events.push(stored);
     if (room.events.length > LIMITS.replay) room.events.splice(0, room.events.length - LIMITS.replay);
-    for (const m of room.members) {
-      if (m.online && m.clientId) this.send(m.clientId, { t: 'room:event', seq: ev.seq, ts: ev.t, event: ev });
+    const wire = wireEvent(stored);
+    if (to) {
+      const m = room.members.find((x) => x.playerId === to);
+      if (m && m.online && m.clientId) this.send(m.clientId, { t: 'room:event', seq: ev.seq, ts: ev.t, event: wire });
+    } else {
+      for (const m of room.members) {
+        if (m.online && m.clientId) this.send(m.clientId, { t: 'room:event', seq: ev.seq, ts: ev.t, event: wire });
+      }
     }
-    return ev;
+    return wire;
   }
 
   setGameState(roomCode, state) {
     const room = this.getRoom(roomCode);
     if (!room) return;
     room.gameState = P.clone(state || {});
-    if (room.gameState && room.gameState.finished && room.phase !== 'ended') room.phase = 'ended';
+    // 全部线结束（或多线房间由上层显式 ended）才切换房间 phase；单线结束不影响其他玩家
+    if (room.gameState && (room.gameState.phase === 'ended' || (room.gameState.finished && !room.gameState.lines))) {
+      if (room.phase !== 'ended') room.phase = 'ended';
+    } else if (room.phase === 'ended' && room.gameState && room.gameState.phase === 'playing') {
+      room.phase = 'playing';
+    }
     this.broadcastState(room);
   }
 
@@ -420,14 +484,28 @@ class RoomHub {
     const room = this.getRoom(conn.roomCode);
     if (!room || room.closed) return;
     if (conn.agent || room.agentClientId === clientId) {
+      // 旧连接/旧代际的 detach 一律忽略，避免把已重连的新 agent 顶掉并误报掉线
+      if (room.agentClientId !== clientId) return;
       room.agentClientId = null;
-      room.agentOfflineAt = this.now();
-      this.publishEvent(room.code, { type: 'system', text: '房主暂时离线，正在等待重新连接…' });
-      try { this.onAgentGone(room, this.now()); } catch (_) { /* ignore */ }
+      const now = this.now();
+      if (!room.agentOfflineAt) room.agentOfflineAt = now;
+      this._clearAgentNotice(room);
+      // 宽限去抖：2.5 秒内重连不广播任何离线/上线噪声；仍离线才提示一次并启动最终散房计时
+      const noticeMs = this.agentGraceNoticeMs;
+      room.agentNoticeTimer = setTimeout(() => {
+        room.agentNoticeTimer = null;
+        if (room.closed || room.agentClientId) return;
+        if (!room.agentOfflineAnnounced) {
+          room.agentOfflineAnnounced = true;
+          this.publishEvent(room.code, { type: 'system', text: '房主暂时离线，正在等待重新连接…' });
+          try { this.onAgentGone(room, room.agentOfflineAt || now); } catch (_) { /* ignore */ }
+        }
+      }, noticeMs);
+      if (room.agentNoticeTimer && typeof room.agentNoticeTimer.unref === 'function') room.agentNoticeTimer.unref();
       return;
     }
-    const member = room.members.find((m) => m.clientId === clientId || m.playerId === conn.playerId);
-    if (member && member.clientId === clientId) {
+    const member = room.members.find((m) => m.clientId === clientId);
+    if (member) {
       member.online = false;
       member.clientId = null;
       member.lastOnlineAt = this.now();
@@ -451,6 +529,11 @@ class RoomHub {
       }
       if (!room.members.length && room.agentClientId == null && now - (room.agentOfflineAt || room.createdAt) > 10 * 60 * 1000) {
         this.closeRoom(code, 'EMPTY_TIMEOUT');
+        continue;
+      }
+      // 兜底：中继房主已离线超过最终宽限仍未散房（上层定时器异常时）
+      if (this.relay && room.agentClientId == null && room.agentOfflineAt && now - room.agentOfflineAt > LIMITS.graceMs + 1000) {
+        this.closeRoom(code, 'HOST_LEFT');
       }
     }
   }

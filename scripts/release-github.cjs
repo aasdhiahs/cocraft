@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
 const { spawnSync } = require('node:child_process');
+const cleanOld = require('./clean-old.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const API = 'api.github.com';
@@ -117,66 +118,12 @@ function parseLatestYml(text) {
 
 /* ------------------------- 发版后清理旧版本残留 ------------------------- */
 
-function isCurrentFile(name, version) {
-  return name === `CoCraft-Setup-${version}.exe`
-    || name === `CoCraft-Setup-${version}.exe.blockmap`
-    || name === `CoCraft-${version}-portable.exe`
-    || name === 'latest.yml';
-}
-
-/** 本地清理：release/ 只留当前版本产物 + 当前解包；删除旧 release-vN / release-github 输出与 updates 测试源 */
+/** 本地清理：复用 scripts/clean-old.cjs（release/ 只留当前版本产物 + 当前解包；删除旧 release-* / updates） */
 function cleanLocalResidue({ outDir, version, assetNames }) {
-  const releaseDir = path.join(ROOT, 'release');
-  fs.mkdirSync(releaseDir, { recursive: true });
-  const keep = new Set(['latest.yml']);
-  for (const name of assetNames) {
-    keep.add(name);
-    if (fs.existsSync(path.join(outDir, name + '.blockmap'))) keep.add(name + '.blockmap');
-  }
-  // 1) 复制当前版本产物到 release/
-  for (const name of keep) {
-    const src = path.join(outDir, name);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(releaseDir, name));
-  }
-  // 2) 刷新 release/win-unpacked 为当前版本（被占用时跳过，不阻断发布）
-  const srcUnpacked = path.join(outDir, 'win-unpacked');
-  const dstUnpacked = path.join(releaseDir, 'win-unpacked');
-  if (fs.existsSync(srcUnpacked)) {
-    const tmp = dstUnpacked + '.new';
-    try {
-      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
-      fs.cpSync(srcUnpacked, tmp, { recursive: true });
-      if (fs.existsSync(dstUnpacked)) fs.rmSync(dstUnpacked, { recursive: true, force: true, maxRetries: 2, retryDelay: 200 });
-      fs.renameSync(tmp, dstUnpacked);
-      console.log('[release:github] 已刷新 release/win-unpacked 为当前版本');
-    } catch (e) {
-      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) { /* ignore */ }
-      console.warn('[release:github] 未刷新 release/win-unpacked（可能被占用，可关闭后手动替换）：' + e.message);
-    }
-  }
-  // 3) 删除 release/ 里旧版本安装包/便携版/blockmap/旧解包临时目录
-  const copied = new Set(keep);
-  let removedFiles = 0;
-  for (const name of fs.readdirSync(releaseDir)) {
-    if (copied.has(name) || name === 'win-unpacked') continue;
-    if (/^CoCraft-.*\.(exe|blockmap)$/i.test(name) || /^win-unpacked-old/i.test(name)) {
-      try { fs.rmSync(path.join(releaseDir, name), { recursive: true, force: true, maxRetries: 2, retryDelay: 200 }); removedFiles += 1; } catch (e) { console.warn('[release:github] 未能清理 release/' + name + '：' + e.message); }
-    }
-  }
-  // 4) 删除临时构建输出目录（release-v* / release-github*）与本地测试更新源 updates/
-  let removedDirs = 0;
-  for (const name of fs.readdirSync(ROOT)) {
-    if (name === 'release') continue;
-    if (!/^release-/.test(name) && name !== 'updates') continue;
-    try {
-      fs.rmSync(path.join(ROOT, name), { recursive: true, force: true, maxRetries: 3, retryDelay: 250 });
-      removedDirs += 1;
-      console.log('[release:github] 清理旧残留目录：' + name);
-    } catch (e) {
-      console.warn('[release:github] 未能清理 ' + name + '（文件被占用或权限不足，请手动删除）：' + e.message);
-    }
-  }
-  console.log(`[release:github] 本地清理完成：release/ 仅保留当前版本 ${version}（清除旧文件 ${removedFiles} 个、旧目录 ${removedDirs} 个）`);
+  return cleanOld.cleanLocalArtifacts({
+    root: ROOT, version, outDir, assetNames,
+    log: (m) => console.log('[release:github] ' + m.replace(/^\[clean\]\s*/, '')),
+  });
 }
 
 /** GitHub 清理：只保留当前版本的 Release 与 tag，删除更早版本的 Release、资产和 tag */
@@ -222,6 +169,12 @@ async function pruneOldReleases({ repo, token, keepTag }) {
   const outDir = path.resolve(ROOT, arg('dir', 'release-github'));
   const skipBuild = flag('skip-build');
 
+  if (flag('clean-only')) {
+    // 仅清理本地旧版本残留（无需 token、不联网）：适合失败重试/手动清理
+    const rep = cleanLocalResidue({ outDir: fs.existsSync(outDir) ? outDir : '', version, assetNames: [] });
+    console.log('[release:github] --clean-only 完成：' + JSON.stringify({ version, removedFiles: rep.removedFiles, removedDirs: rep.removedDirs, failed: rep.failed.length }));
+    return;
+  }
   if (!token) fail('缺少 GitHub Token：请设置环境变量 GITHUB_TOKEN（或 --token），需要 repo / Contents 写权限');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) fail('缺少仓库：请用 --repo owner/repo 或环境变量 GITHUB_REPO=owner/repo');
   repo = repo.replace(/\.git$/i, '');

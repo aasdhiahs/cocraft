@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { call, errMsg, onUpdateState } from '../api';
 import type { UpdateState } from '../api';
 import { Icon } from '../components/Icon';
+// @ts-ignore 共享 CJS 工具/常量
+import relayUtil from '../../shared/relay-url.cjs';
+// @ts-ignore
+import builtinRelay from '../../shared/builtin-relay.cjs';
+
+const BUILTIN_URL = (builtinRelay && builtinRelay.BUILTIN_RELAY_URL) || 'wss://cocraft-relay.app.workbuddy.host/?sharecode=CCJW7XQERM';
 
 const PRESETS = [
   { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
@@ -36,21 +42,33 @@ export default function Settings() {
   const [updErr, setUpdErr] = useState('');
   const [relayTest, setRelayTest] = useState<{ ok: boolean; msg: string } | null>(null);
   const [relayTesting, setRelayTesting] = useState(false);
+  const [relayAutoSaved, setRelayAutoSaved] = useState(false);
+  const relayTimer = useRef<any>(null);
+  const loadedRef = useRef(false);
+  const latestRelayRef = useRef({ relayUrl: '', nickname: '调查员' });
 
-  const applyLoaded = (s: any) => {
+  const applyLoaded = (s: any, keepRelay = false) => {
     setLoaded(s);
     setForm((prev: any) => ({
       ...prev,
       baseUrl: s.baseUrl || '', model: s.model || '', temperature: typeof s.temperature === 'number' ? s.temperature : 0.8,
       narrativeScale: s.narrativeScale || '标准', strictness: s.strictness || '按规则书', useAI: !!s.useAI, apiKey: '',
-      relayUrl: s.relayUrl || '', nickname: s.nickname || '调查员',
+      relayUrl: keepRelay ? prev.relayUrl : (s.relayUrl || ''), nickname: keepRelay ? prev.nickname : (s.nickname || '调查员'),
     }));
   };
 
   useEffect(() => {
     (async () => {
       try {
-        applyLoaded(await call('settings:get'));
+        const st = await call('settings:get');
+        try {
+          const dr = localStorage.getItem('cocraft.relayDraft');
+          const dn = localStorage.getItem('cocraft.nickDraft');
+          if (dr != null && dr !== '') st.relayUrl = dr;
+          if (dn != null && dn !== '') st.nickname = dn;
+        } catch (_) { /* ignore */ }
+        applyLoaded(st);
+        loadedRef.current = true;
         setInfo(await call('app:info'));
       } catch (e) { setErr(errMsg(e)); }
     })();
@@ -71,6 +89,45 @@ export default function Settings() {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3400); return () => clearTimeout(t); }, [toast]);
 
   const patch = (p: any) => setForm((prev: any) => ({ ...prev, ...p }));
+
+  const patchRelay = (p: { relayUrl?: string; nickname?: string }) => {
+    setRelayAutoSaved(false);
+    setRelayTest(null);
+    setForm((prev: any) => {
+      const next = { ...prev, ...p };
+      try {
+        if (p.relayUrl !== undefined) localStorage.setItem('cocraft.relayDraft', next.relayUrl);
+        if (p.nickname !== undefined) localStorage.setItem('cocraft.nickDraft', next.nickname);
+      } catch (_) { /* ignore */ }
+      latestRelayRef.current = { relayUrl: next.relayUrl, nickname: next.nickname };
+      return next;
+    });
+  };
+
+  // 联机设置草稿自动保存（500ms 防抖；只提交 relayUrl/nickname，不覆盖尚未保存的 API/模型字段）
+  useEffect(() => {
+    latestRelayRef.current = { relayUrl: form.relayUrl, nickname: form.nickname };
+    if (!loaded) return;
+    if (relayTimer.current) clearTimeout(relayTimer.current);
+    relayTimer.current = setTimeout(async () => {
+      try {
+        const st = await call('settings:save', { relayUrl: form.relayUrl.trim(), nickname: form.nickname.trim() || '调查员' });
+        setLoaded((prev: any) => ({ ...(prev || {}), ...(st || {}) }));
+        setRelayAutoSaved(true);
+      } catch (e) { setErr(errMsg(e)); }
+    }, 500);
+    return () => { if (relayTimer.current) clearTimeout(relayTimer.current); };
+  }, [form.relayUrl, form.nickname, loaded]);
+
+  // 离开页面/卸载前 flush 草稿，避免未点保存就切页导致地址丢失
+  useEffect(() => () => {
+    if (relayTimer.current) clearTimeout(relayTimer.current);
+    if (!loadedRef.current) return;
+    const v = latestRelayRef.current;
+    call('settings:save', { relayUrl: String(v.relayUrl || '').trim(), nickname: String(v.nickname || '').trim() || '调查员' }).catch(() => {});
+  }, []);
+
+  const relayNorm = useMemo(() => relayUtil.normalizeRelayUrl(form.relayUrl || ''), [form.relayUrl]);
 
   const save = async () => {
     setSaving(true); setErr('');
@@ -109,10 +166,25 @@ export default function Settings() {
     } catch (e) { setErr(errMsg(e)); }
   };
 
+  const useBuiltinRelay = () => {
+    patchRelay({ relayUrl: BUILTIN_URL });
+    // 立即保存一次，不等待防抖
+    if (relayTimer.current) clearTimeout(relayTimer.current);
+    call('settings:save', { relayUrl: BUILTIN_URL, nickname: (form.nickname || '').trim() || '调查员' })
+      .then((st) => { setLoaded((prev: any) => ({ ...(prev || {}), ...(st || {}) })); setRelayAutoSaved(true); setToast('已填入内置中继并保存'); })
+      .catch((e) => setErr(errMsg(e)));
+  };
+
   const testRelay = async () => {
+    const norm = relayUtil.normalizeRelayUrl(form.relayUrl || '');
+    if (!norm.ok) { setRelayTest({ ok: false, msg: norm.error }); return; }
     setRelayTesting(true); setRelayTest(null);
     try {
-      const r = await call('settings:testRelay', form.relayUrl || '');
+      const saved = await call('settings:save', { relayUrl: norm.url, nickname: (form.nickname || '').trim() || '调查员' });
+      setLoaded((prev: any) => ({ ...(prev || {}), ...(saved || {}) }));
+      setForm((prev: any) => ({ ...prev, relayUrl: norm.url }));
+      setRelayAutoSaved(true);
+      const r = await call('settings:testRelay', norm.url);
       setRelayTest(r.ok ? { ok: true, msg: r.message || '中继可用' } : { ok: false, msg: r.error || '连不上中继服务器' });
     } catch (e) { setRelayTest({ ok: false, msg: errMsg(e) }); }
     finally { setRelayTesting(false); }
@@ -254,16 +326,26 @@ export default function Settings() {
         <div className="panel-title"><Icon name="users" /> 联机与中继</div>
         <div className="grid-2">
           <label className="field">
-            <span className="field-label">中继服务器地址（可选，跨网络联机时使用）</span>
-            <input className="input" value={form.relayUrl} onChange={(e) => patch({ relayUrl: e.target.value })} placeholder="ws://192.168.1.23:8799 或 wss://relay.example.com" spellCheck={false} />
-            <span className="field-hint">留空则只使用房主本机直连模式。填写后记得点下方「保存设置」。</span>
+            <span className="field-label">中继服务器地址（跨网络联机时使用）</span>
+            <input className="input" value={form.relayUrl} onChange={(e) => patchRelay({ relayUrl: e.target.value })} placeholder={`${BUILTIN_URL} 或 wss://你的域名`} spellCheck={false} />
+            {form.relayUrl.trim() ? (
+              relayNorm.ok ? (
+                <span className="field-hint">将连接：<code>{relayNorm.url}</code>{relayUtil.looksHttpInput(form.relayUrl) ? '（已自动把 http(s) 转为 ws(s) 并保留 ?sharecode= 参数）' : ''}</span>
+              ) : (
+                <span className="field-hint danger-text">{relayNorm.error}</span>
+              )
+            ) : (
+              <span className="field-hint">留空则只使用房主本机直连模式；填写后自动保存（500ms 防抖），切换页面不会丢失。</span>
+            )}
           </label>
           <label className="field">
             <span className="field-label">联机昵称</span>
-            <input className="input" maxLength={12} value={form.nickname} onChange={(e) => patch({ nickname: e.target.value })} placeholder="最多 12 字" />
+            <input className="input" maxLength={12} value={form.nickname} onChange={(e) => patchRelay({ nickname: e.target.value })} placeholder="最多 12 字" />
+            <span className="field-hint">{relayAutoSaved ? '联机设置已自动保存到本机。' : '修改后自动保存；API/模型等其它字段仍需点下方「保存设置」。'}</span>
           </label>
         </div>
         <div className="settings-actions">
+          <button className="btn" onClick={useBuiltinRelay}><Icon name="users" /> 使用内置中继</button>
           <button className="btn" onClick={testRelay} disabled={relayTesting}><Icon name="refresh" /> {relayTesting ? '正在测试…' : '测试中继'}</button>
         </div>
         {relayTest && <div className={'banner ' + (relayTest.ok ? 'ok' : 'error')}>{relayTest.msg}</div>}
@@ -374,7 +456,7 @@ export default function Settings() {
           <div>平台：<b>{info ? info.platform : 'win32'}</b></div>
         </div>
         <div className="notice-box">
-          v0.3 为本地单人版并支持远程更新，联机模式后续加入。模组版权归原作者所有，本软件与 Chaosium 及克苏鲁公社无隶属关系。
+          CoCraft 桌面版：单人 AI 守密人 / 联机分线跑团 / 行动选项 / 幕间成长 / 远程更新。模组版权归原作者所有，本软件与 Chaosium 及克苏鲁公社无隶属关系。
         </div>
       </section>
     </div>

@@ -16,7 +16,7 @@ function findGame(store, id) {
   if (!('interlude' in g)) g.interlude = null;
   if (!Number.isFinite(Number(g.interludeLogMark))) g.interludeLogMark = 0;
   if (!g.finished && !(g.interlude && g.interlude.status === 'pending') && (!Array.isArray(g.suggestions) || !g.suggestions.length)) {
-    g.suggestions = fallback.suggestionsFor(g, g.scenario).slice(0, 4);
+    g.suggestions = nextOptions(g, g.scenario);
   }
   return g;
 }
@@ -32,6 +32,16 @@ function cleanOptions(list) {
     if (out.length >= 4) break;
   }
   return out;
+}
+
+/** 进行中未结束的会话：保证 2–4 条可点击的下一步选项；只有已结束或幕间待结算才为空 */
+function nextOptions(session, scenario, preferred) {
+  if (!session || session.finished) return [];
+  if (session.interlude && session.interlude.status === 'pending') return [];
+  let list = cleanOptions(preferred);
+  if (list.length < 2) list = cleanOptions(fallback.suggestionsFor(session, scenario));
+  if (list.length < 2) list = ['环顾四周，留意周围的动静', '停下来整理一下目前的线索'];
+  return list.slice(0, 4);
 }
 
 function createGame(store, { scenarioId, characterId }) {
@@ -78,7 +88,7 @@ function createGame(store, { scenarioId, characterId }) {
   };
 
   session.log.push(...fallback.enterScene(session, sc, 0, { first: true }));
-  session.suggestions = cleanOptions(fallback.suggestionsFor(session, sc));
+  session.suggestions = nextOptions(session, sc);
   store.data.games.unshift(session);
   if (store.data.games.length > 30) store.data.games.length = 30;
   store.save();
@@ -114,8 +124,15 @@ async function act(store, { gameId, text, apiKey, hasKey }) {
   const input = String(text == null ? '' : text).replace(/\r/g, '').trim();
   if (!input) throw new Error('请输入行动描述');
   if (input.length > 2000) throw new Error('单次行动描述请控制在 2000 字以内');
-  if (session.finished) return session;
+  if (session.finished) {
+    // 已结束仍给一条可见系统反馈（不推进回合，不破坏结局）
+    const done = fallback.newEntry('system', '本局已经结束。可以回到首页开始新的一局，或读取之前的存档。');
+    session.log.push(done);
+    store.save();
+    return session;
+  }
   if (session.interlude && session.interlude.status === 'pending') throw new Error('请先完成幕间成长结算');
+  if (session.interlude && session.interlude.status === 'done') session.interlude = null;
 
   const prevSceneIndex = session.sceneIndex;
   const prevFinished = !!session.finished;
@@ -148,6 +165,10 @@ async function act(store, { gameId, text, apiKey, hasKey }) {
     }
   }
 
+  // 防御：空响应/被吞正文时也必须给出可见反馈
+  if (!Array.isArray(entries) || entries.length === 0) {
+    entries = [fallback.newEntry('system', '守密人本轮没有生成叙事，请重试。')];
+  }
   session.log.push(...entries);
 
   // 幕间成长：进入下一幕或达成结局时开启待结算幕间（不阻断换幕/结局本身）
@@ -164,9 +185,7 @@ async function act(store, { gameId, text, apiKey, hasKey }) {
     session.log.push(fallback.newEntry('system', '—— 幕间 · 成长结算 ——', { interlude: true }));
   }
 
-  const pending = !!(session.interlude && session.interlude.status === 'pending');
-  const cleaned = cleanOptions(suggestions);
-  session.suggestions = pending || session.finished ? [] : (cleaned.length ? cleaned : cleanOptions(fallback.suggestionsFor(session, session.scenario)));
+  session.suggestions = nextOptions(session, session.scenario, suggestions);
   session.updatedAt = Date.now();
   store.save();
   return session;
@@ -191,10 +210,10 @@ function settleInterlude(store, { gameId, mode, saveToSheet } = {}) {
       card.mp = session.character.mp;
     }
   }
-  session.suggestions = session.finished ? [] : cleanOptions(fallback.suggestionsFor(session, session.scenario));
+  session.suggestions = nextOptions(session, session.scenario);
   session.updatedAt = Date.now();
   store.save();
-  return { session, summary: r.summary };
+  return { session, summary: r.summary, suggestions: [...session.suggestions] };
 }
 
 /** 回退到上一次行动之前（时光机） */
@@ -210,7 +229,7 @@ function rewind(store, gameId) {
   session.interludeLogMark = Number.isFinite(Number(snap.state.interludeLogMark)) ? Number(snap.state.interludeLogMark) : 0;
   session.log = session.log.slice(0, snap.state.logLength);
   session.turn = snap.turn;
-  session.suggestions = snap.state.finished || (session.interlude && session.interlude.status === 'pending') ? [] : (snap.state.suggestions && snap.state.suggestions.length ? [...snap.state.suggestions].slice(0, 4) : cleanOptions(fallback.suggestionsFor(session, session.scenario)));
+  session.suggestions = nextOptions(session, session.scenario, snap.state.suggestions && snap.state.suggestions.length ? snap.state.suggestions : null);
   session.updatedAt = Date.now();
   store.save();
   return { ok: true, session, message: `已回退到${snap.label}` };
@@ -267,4 +286,4 @@ function exportMarkdown(session) {
   return lines.join('\n');
 }
 
-module.exports = { createGame, act, rewind, deleteGame, listGames, exportMarkdown, findGame, settleInterlude, cleanOptions };
+module.exports = { createGame, act, rewind, deleteGame, listGames, exportMarkdown, findGame, settleInterlude, cleanOptions, nextOptions };

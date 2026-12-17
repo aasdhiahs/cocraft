@@ -2,7 +2,7 @@
   "name": "cocraft-relay-deploy",
   "version": "0.1.0",
   "private": true,
-  "description": "CoCraft 联机中继（单端口 HTTP + WebSocket，零依赖，可部署到任意 PaaS）",
+  "description": "CoCraft 联机中继（单端口 HTTP + WebSocket，零依赖；v0.5 支持定向事件/房主心跳与断线恢复，可部署到任意 PaaS）",
   "main": "index.cjs",
   "scripts": {
     "start": "node index.cjs"

@@ -29,7 +29,7 @@
       "name": "settings-update",
       "ok": true,
       "info": {
-        "currentVersion": "0.4.1",
+        "currentVersion": "0.5.0",
         "status": "idle",
         "portable": false,
         "canInstall": false,
@@ -41,24 +41,29 @@
       "name": "create-game",
       "ok": true,
       "info": {
-        "gameId": "game_46602814",
-        "logLen": 2
+        "gameId": "game_24a25ced",
+        "logLen": 1
       }
     },
     {
       "name": "play-start",
       "ok": true,
-      "info": 2
+      "info": {
+        "entries": 1,
+        "attrCount": 12,
+        "hasStr": true,
+        "firstEntry": "第一幕 · 雾中的礁石码头\n\n码头被海水泡得发黑，木桩上的漆早已剥落。唯一一条通往崖顶的石阶隐没"
+      }
     },
     {
       "name": "act-ipc",
       "ok": true,
       "info": {
         "turn": 1,
-        "clues": 0,
+        "clues": 1,
         "lastTwo": [
-          "check:【侦查检定·常规】d100 = 83 / 技能 70 → 失败",
-          "gm:你看得不够真切。雾气、霉味和心跳声一起干扰着你。（本幕还剩 3 条线索没有发现，可以"
+          "gm:你查看码头的木桩——你屏住呼吸，把注意力压到极处。【侦查】没有辜负你。",
+          "clue:木桩内侧留着一排抓痕，指甲挖出的凹槽从水面一直延伸到桩顶——像是有什么东西试图爬上来"
         ]
       }
     },
@@ -90,11 +95,13 @@
       "name": "options-click",
       "ok": true,
       "info": {
-        "count": 4,
-        "filled": "用【侦查】查看码头的木桩",
-        "clicked": true,
+        "count": 3,
+        "filled": "用【聆听】侧耳聆听雾中的动静",
+        "doubleClicked": true,
         "turnBefore": 1,
         "turn": 2,
+        "entriesBefore": 5,
+        "entriesAfter": 8,
         "optionsAfter": 3
       }
     },
@@ -103,6 +110,8 @@
       "ok": true,
       "info": {
         "hasModal": true,
+        "blockedMsg": "Error invoking remote method 'games:act': Error: 请先完成幕间成长结算",
+        "inputDisabled": true,
         "optionsHidden": true,
         "title": "幕间 · 成长结算"
       }
@@ -119,13 +128,108 @@
         "sceneIndex": 1,
         "suggestions": 4,
         "modalGone": true,
-        "optionsAfter": 4
+        "optionsAfter": 4,
+        "clickedNext": true,
+        "turnBeforeClick": 3,
+        "turnAfter": 4
       }
     },
     {
       "name": "library-filter",
       "ok": true,
       "info": 0
+    },
+    {
+      "name": "room-page",
+      "ok": true,
+      "info": true
+    },
+    {
+      "name": "room-create",
+      "ok": true,
+      "info": {
+        "roomCode": "214936",
+        "port": 7799,
+        "domCode": "214936",
+        "isHostJoined": true
+      }
+    },
+    {
+      "name": "room-guest-join",
+      "ok": true,
+      "info": {
+        "playerId": "p_5f36c17e",
+        "members": 2,
+        "domSeen": true
+      }
+    },
+    {
+      "name": "room-host-ready",
+      "ok": true,
+      "info": {
+        "clicked": true,
+        "allReady": true
+      }
+    },
+    {
+      "name": "room-start",
+      "ok": true,
+      "info": {
+        "clicked": true,
+        "phase": "playing",
+        "logLen": 1
+      }
+    },
+    {
+      "name": "room-guest-act",
+      "ok": true,
+      "info": {
+        "turn": 1,
+        "logLen": 5,
+        "clues": 1,
+        "hasCheck": true,
+        "moreEvents": 12,
+        "hostPlayers": 0,
+        "hostTurn": 0
+      }
+    },
+    {
+      "name": "room-interlude",
+      "ok": true,
+      "info": {
+        "hostModal": true,
+        "guestUnaffected": true,
+        "guestTurn": 2,
+        "hostStillPending": true,
+        "hostClicked": true,
+        "resultShown": true,
+        "doneStatus": "done",
+        "cont": true,
+        "optionsAfter": 4,
+        "clickedNext": true,
+        "hostTurnBefore": 1,
+        "hostTurnAfter": 2,
+        "hasGrowth": true
+      }
+    },
+    {
+      "name": "room-reconnect",
+      "ok": true,
+      "info": {
+        "replayed": 1,
+        "sameSeat": true,
+        "online": true,
+        "members": 2,
+        "guestTurn": 2,
+        "guestScene": 0
+      }
+    },
+    {
+      "name": "room-close",
+      "ok": true,
+      "info": {
+        "hosting": false
+      }
     }
   ],
   "ok": true

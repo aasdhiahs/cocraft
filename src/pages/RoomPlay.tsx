@@ -37,10 +37,16 @@ export default function RoomPlay({
   const [closedIlId, setClosedIlId] = useState('');
   const streamRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const sendingRef = useRef(false);
+  const settleLockRef = useRef(false);
+  const lastSentRef = useRef('');
+  const stickRef = useRef(true);
+  const logLenRef = useRef(0);
 
   // GM 快捷面板字段
   const players = (state.members || []).filter((m: any) => !m.isGM && m.character);
   const [targetId, setTargetId] = useState('');
+  const [gmBroadcast, setGmBroadcast] = useState(false);
   const [skill, setSkill] = useState('侦查');
   const [difficulty, setDifficulty] = useState('regular');
   const [hpDelta, setHpDelta] = useState('');
@@ -52,22 +58,63 @@ export default function RoomPlay({
 
   useEffect(() => {
     if (!targetId || !players.some((p: any) => p.playerId === targetId)) {
-      setTargetId(players[0] ? players[0].playerId : '');
+      const pref = state.gm && players.some((p: any) => p.playerId === state.gm.selectedPlayerId)
+        ? state.gm.selectedPlayerId
+        : (players[0] ? players[0].playerId : '');
+      setTargetId(pref);
     }
-  }, [players, targetId]);
+  }, [players, targetId, state.gm]);
 
+  // GM 切换视角对象：让快照展示/操作目标玩家的剧情线
+  useEffect(() => {
+    if (!isGM || !targetId) return;
+    if (state.gm && state.gm.selectedPlayerId === targetId) return;
+    client.send({ t: 'room:gmView', playerId: targetId });
+  }, [isGM, targetId, state.gm && state.gm.selectedPlayerId]);
+
+  // 只在停留在底部时跟随滚动
+  const onStreamScroll = () => {
+    const el = streamRef.current;
+    if (!el) return;
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  };
   useEffect(() => {
     const el = streamRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    const len = (state.log || []).length;
+    // 仅当用户停留在底部（或自己刚提交行动）时跟随滚动；上翻阅读历史时不强制
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+    logLenRef.current = len;
   }, [(state.log || []).length, chats.length, thinking, sending]);
 
-  // 行动提交后，等状态推进（turn 变化或结束）或超时自动恢复输入
+  const ilRaw = state.interlude || null;
+  const ilPending = ilRaw && ilRaw.status === 'pending' ? ilRaw : null;
+  const ilStatus = ilRaw ? ilRaw.status : '';
+  const myLogLen = (state.log || []).length;
+  const myTurn = Number(state.turn) || 0;
+
+  // 行动提交后：收到本次行动对应的状态推进/幕间/错误时立即结束等待；15 秒超时温和提示并恢复输入，不丢文本
   useEffect(() => {
     if (!sending) return;
-    const t = setTimeout(() => setSending(false), 15000);
+    const t = setTimeout(() => {
+      if (!sendingRef.current) return;
+      sendingRef.current = false;
+      setSending(false);
+      setLocalErr('守密人还在响应，可稍候或重试');
+      setText((prev) => prev || lastSentRef.current);
+    }, 15000);
     return () => clearTimeout(t);
   }, [sending]);
-  useEffect(() => { setSending(false); }, [state.turn, state.finished]);
+  useEffect(() => {
+    if (!sendingRef.current) return;
+    sendingRef.current = false;
+    setSending(false);
+  }, [myTurn, state.finished, myLogLen, ilStatus]);
+  useEffect(() => {
+    if (!roomErr || !sendingRef.current) return;
+    sendingRef.current = false;
+    setSending(false);
+    setText((prev) => prev || lastSentRef.current);
+  }, [roomErr]);
 
   const myChar = useMemo(() => {
     const me = (state.members || []).find((m: any) => m.playerId === (you && you.playerId));
@@ -80,14 +127,13 @@ export default function RoomPlay({
     return m;
   }, [state.clues]);
 
+  const myFinished = isGM ? state.phase === 'ended' : !!state.finished;
   const found: string[] = (state.clues || []).map((c: any) => c.id);
   const checks = (state.log || []).filter((e: any) => e.type === 'check' || e.type === 'dice');
-  const suggestions: string[] = state.finished ? [] : (state.suggestions || []);
+  const suggestions: string[] = myFinished ? [] : (state.suggestions || []);
   const sceneFound = (state.clues || []).filter((c: any) => c.sceneName === state.sceneName).length;
   const busy = thinking || sending;
   const err = localErr || roomErr || '';
-  const ilRaw = state.interlude || null;
-  const ilPending = ilRaw && ilRaw.status === 'pending' ? ilRaw : null;
   const ilId = ilRaw ? String(ilRaw.id || '') : '';
   const myId = you ? String(you.playerId || '') : '';
   const ilMine = ilRaw
@@ -113,21 +159,24 @@ export default function RoomPlay({
   }, [ilId, liveResultKey]);
   const activeResult = liveResult || (interludeResult ? interludeResult.result : null);
   const resultForId = ilId || (interludeResult ? interludeResult.interludeId : '');
-  const showResult = !!activeResult && closedIlId !== resultForId;
-  const modalOpen = !!ilPending || showResult;
+  const showResult = !isGM && !!activeResult && closedIlId !== resultForId;
+  const ilBlocking = !isGM && !!ilPending;
+  const modalOpen = !isGM && (!!ilPending || showResult);
   const modalMeta = ilRaw
     ? { sceneName: ilRaw.sceneName || '', sceneIndex: Number(ilRaw.sceneIndex) || 0, final: !!ilRaw.final }
     : (interludeResult && interludeResult.meta) || { sceneName: '', sceneIndex: 0, final: false };
   const ilTotal = ilRaw ? (Number(ilRaw.total) || ((ilRaw.pending || []).length + (ilRaw.settled || []).length)) : 0;
   const ilSettled = ilRaw && Array.isArray(ilRaw.settled) ? ilRaw.settled : [];
   const ilPendingIds = ilRaw && Array.isArray(ilRaw.pending) ? ilRaw.pending : [];
+  // 分线后幕间只属于本人这条线：成员进度只展示自己（不把他人标成“待结算”）
   const ilMembers = ilRaw
-    ? (state.members || []).filter((m: any) => !m.isGM && m.character).map((m: any) => ({ name: m.name, done: ilSettled.includes(m.playerId) }))
+    ? (state.members || []).filter((m: any) => !m.isGM && m.character && m.playerId === myId).map((m: any) => ({ name: m.name, done: ilSettled.includes(m.playerId) }))
     : [];
   const canSettle = !!ilPending && !isGM && !!myId && !liveResult && ilPendingIds.includes(myId);
-  const waitingOthers = !!ilPending && ilPendingIds.length > 0;
+  const waitingOthers = !!ilPending && ilPendingIds.filter((id: string) => id !== myId).length > 0;
   const waitText = waitingOthers ? `等待其他调查员结算（已结算 ${ilSettled.length} / ${ilTotal}）` : '';
-  const actionLocked = mode === 'action' && (!!ilPending || (!isGM && !!busy));
+  const actionLocked = mode === 'action' && (ilBlocking || (!isGM && (busy || myFinished)));
+  const modeInputLocked = mode === 'action' ? actionLocked : false;
 
   const items = useMemo(() => {
     const logItems = (state.log || []).map((e: any) => ({ k: 'log', e }));
@@ -149,33 +198,41 @@ export default function RoomPlay({
     setText('');
   };
 
+  const beginSending = (payload: string) => {
+    lastSentRef.current = payload;
+    sendingRef.current = true;
+    setSending(true);
+    setText('');
+  };
+
   const submit = () => {
     const t = text.trim();
     if (!t) return;
     setLocalErr('');
     if (mode === 'chat') { sendChat(t); return; }
     if (mode === 'dice') { sendDice(t); return; }
-    if (state.finished) return;
-    if (mode === 'action' && ilPending) return;
-    if (busy) return;
     if (isGM) {
-      if (!client.send({ t: 'room:gmAction', kind: 'narrate', text: t })) { setLocalErr('当前未连接，消息未发送'); return; }
+      if (state.phase === 'ended') { setLocalErr('游戏已结束，可结束房间或导出记录'); return; }
+      if (!client.send({ t: 'room:gmAction', kind: 'narrate', text: t, linePlayerId: targetId, broadcast: gmBroadcast })) { setLocalErr('当前未连接，消息未发送'); return; }
       setText('');
       return;
     }
+    if (myFinished) return;
+    if (ilPending) return;
+    if (busy || sendingRef.current) return;
     if (t.length > 2000) { setLocalErr('行动描述请控制在 2000 字以内'); return; }
     if (!client.send({ t: 'room:act', text: t })) { setLocalErr('当前未连接，消息未发送'); return; }
-    setSending(true);
-    setText('');
+    beginSending(t);
+    stickRef.current = true;
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const pickOption = (opt: string) => {
-    if (busy || isGM || state.finished || ilPending) return;
+    if (busy || sendingRef.current || isGM || state.finished || ilPending) return;
     setLocalErr('');
     if (!client.send({ t: 'room:act', text: opt })) { setLocalErr('当前未连接，消息未发送'); return; }
-    setSending(true);
-    setText('');
+    beginSending(opt);
+    stickRef.current = true;
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -185,12 +242,19 @@ export default function RoomPlay({
   };
 
   const settleInterlude = (mode: 'roll' | 'skip') => {
-    if (!client.send({ t: 'room:interlude', mode })) setLocalErr('当前未连接，结算未发送');
+    if (settleLockRef.current) return;
+    if (!client.send({ t: 'room:interlude', mode })) { setLocalErr('当前未连接，结算未发送'); return; }
+    settleLockRef.current = true;
+    setTimeout(() => { settleLockRef.current = false; }, 1200);
   };
 
   const gmAction = (payload: any) => {
     setLocalErr('');
-    if (!client.send({ t: 'room:gmAction', ...payload })) setLocalErr('当前未连接，操作未发送');
+    const body = { ...payload, linePlayerId: payload.linePlayerId || targetId };
+    const ok = isGM && mode === 'action' && payload.kind === 'narrate' && gmBroadcast
+      ? client.send({ t: 'room:gmAction', ...body, broadcast: true })
+      : client.send({ t: 'room:gmAction', ...body });
+    if (!ok) setLocalErr('当前未连接，操作未发送');
   };
 
   const exportLog = async () => {
@@ -226,6 +290,10 @@ export default function RoomPlay({
     </div>
   );
 
+  const gmLines = (state.gm && state.gm.lines) || [];
+  const targetLine = gmLines.find((x: any) => x.playerId === targetId);
+  const actionTarget = targetId || '';
+
   return (
     <div className="play">
       <header className="play-top">
@@ -255,14 +323,14 @@ export default function RoomPlay({
               <div className="pc-job">你正在主持这一场团</div>
             </div>
             <div className="pc-section">提示</div>
-            <div className="pc-items">在输入框写下旁白与裁定，或打开「守密人面板」发起检定、发放线索与物件、调整数值、推进或回退幕。</div>
+            <div className="pc-items">在输入框写下旁白与裁定，或打开「守密人面板」选择视角对象后发起检定、发放线索与物件、调整数值、推进或回退该玩家的剧情线。</div>
           </aside>
         )}
 
         <section className="play-center">
-          <div className="stream" ref={streamRef}>
+          <div className="stream" ref={streamRef} onScroll={onStreamScroll}>
             {items.map(({ k, e }: any) => <EntryView key={k + ':' + e.id} e={e} />)}
-            {busy && !state.finished && (
+            {busy && !myFinished && (
               <div className="entry entry-gm thinking">
                 <span className="dots">守密人正在思索<span className="dot1">.</span><span className="dot2">.</span><span className="dot3">.</span></span>
               </div>
@@ -271,7 +339,7 @@ export default function RoomPlay({
 
           {err && <div className="play-error" onClick={() => setLocalErr('')}>{err}</div>}
 
-          {state.finished ? (
+          {myFinished ? (
             <div className="ended-bar">
               <span>本局已结束。</span>
               {isHost && <button className="btn primary" onClick={exportLog}><Icon name="save" /> 导出记录</button>}
@@ -283,16 +351,27 @@ export default function RoomPlay({
                 <div className="gm-panel">
                   <div className="gm-panel-head">
                     <button className="chip sm" onClick={() => setGmOpen((v) => !v)}>{gmOpen ? '收起守密人面板' : '打开守密人面板'}</button>
-                    <span className="field-hint">快捷裁定由规则引擎与线索记账完成，结果会同步给所有玩家。</span>
+                    <span className="field-hint">
+                      {targetLine
+                        ? `正在查看：${targetLine.name}（${targetLine.characterName}）· 第 ${Number(targetLine.sceneIndex) + 1} 幕${targetLine.finished ? ' · 已结束' : ''}${targetLine.pendingInterlude ? ' · 幕间待结算' : ''}`
+                        : '快捷裁定按所选玩家线结算，只影响该玩家的剧情与角色。'}
+                    </span>
                   </div>
                   {gmOpen && (
                     <div className="gm-panel-body">
                       <div className="gm-row">
                         <label className="field">
-                          <span className="field-label">目标调查员</span>
+                          <span className="field-label">视角对象（操作的玩家线）</span>
                           <select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
                             {players.length === 0 && <option value="">（暂无调查员）</option>}
-                            {players.map((p: any) => <option key={p.playerId} value={p.playerId}>{p.name}（{p.character.name}）</option>)}
+                            {players.map((p: any) => {
+                              const ln = gmLines.find((x: any) => x.playerId === p.playerId);
+                              return (
+                                <option key={p.playerId} value={p.playerId}>
+                                  {p.name}（{p.character.name}）{ln ? ` · 第 ${Number(ln.sceneIndex) + 1} 幕` : ''}{ln && ln.finished ? ' · 已结束' : ''}{ln && ln.pendingInterlude ? ' · 待结算' : ''}
+                                </option>
+                              );
+                            })}
                           </select>
                         </label>
                         <label className="field">
@@ -308,8 +387,8 @@ export default function RoomPlay({
                           </select>
                         </label>
                         <div className="gm-btns">
-                          <button className="btn sm" disabled={!targetId} onClick={() => gmAction({ kind: 'check', playerId: targetId, skill: skill.trim() || '侦查', difficulty })}>发起检定</button>
-                          <button className="btn sm" disabled={!targetId} onClick={() => gmAction({ kind: 'san', playerId: targetId, successLoss: '1', failLoss: '1d6' })}>SAN 检定</button>
+                          <button className="btn sm" disabled={!actionTarget} onClick={() => gmAction({ kind: 'check', playerId: targetId, linePlayerId: actionTarget, skill: skill.trim() || '侦查', difficulty })}>发起检定</button>
+                          <button className="btn sm" disabled={!actionTarget} onClick={() => gmAction({ kind: 'san', playerId: targetId, linePlayerId: actionTarget, successLoss: '1', failLoss: '1d6' })}>SAN 检定</button>
                         </div>
                       </div>
 
@@ -320,9 +399,9 @@ export default function RoomPlay({
                         <div className="gm-btns">
                           <button
                             className="btn sm"
-                            disabled={!targetId || (!hpDelta && !sanDelta && !statusText.trim())}
+                            disabled={!actionTarget || (!hpDelta && !sanDelta && !statusText.trim())}
                             onClick={() => gmAction({
-                              kind: 'effect', playerId: targetId,
+                              kind: 'effect', playerId: targetId, linePlayerId: actionTarget,
                               hp: hpDelta === '' ? undefined : Number(hpDelta),
                               san: sanDelta === '' ? undefined : Number(sanDelta),
                               status: statusText.trim() || undefined,
@@ -334,19 +413,23 @@ export default function RoomPlay({
                       <div className="gm-row">
                         <label className="field"><span className="field-label">发放线索（名称或 ID）</span><input className="input" value={clueKey} onChange={(e) => setClueKey(e.target.value)} placeholder="木桩上的抓痕 / s1c1" /></label>
                         <div className="gm-btns">
-                          <button className="btn sm" disabled={!clueKey.trim()} onClick={() => gmAction({ kind: 'clue', clueId: clueKey.trim() })}>发放线索</button>
+                          <button className="btn sm" disabled={!actionTarget || !clueKey.trim()} onClick={() => gmAction({ kind: 'clue', linePlayerId: actionTarget, clueId: clueKey.trim() })}>发放线索</button>
                         </div>
                         <label className="field"><span className="field-label">物件标题</span><input className="input" value={handoutTitle} onChange={(e) => setHandoutTitle(e.target.value)} placeholder="船夫的字条" /></label>
                         <label className="field"><span className="field-label">物件内容</span><input className="input" value={handoutContent} onChange={(e) => setHandoutContent(e.target.value)} placeholder="别在午夜之后点灯。" /></label>
                         <div className="gm-btns">
-                          <button className="btn sm" disabled={!handoutContent.trim()} onClick={() => gmAction({ kind: 'handout', title: handoutTitle.trim() || '手头物件', content: handoutContent.trim() })}>发放物件</button>
+                          <button className="btn sm" disabled={!actionTarget || !handoutContent.trim()} onClick={() => gmAction({ kind: 'handout', linePlayerId: actionTarget, title: handoutTitle.trim() || '手头物件', content: handoutContent.trim() })}>发放物件</button>
                         </div>
                       </div>
 
                       <div className="gm-row gm-row-actions">
-                        <button className="btn sm" onClick={() => gmAction({ kind: 'advance' })}>推进下一幕</button>
-                        <button className="btn sm" onClick={() => gmAction({ kind: 'rewind' })}>回退上一幕</button>
-                        <button className="btn sm ghost danger" disabled={!text.trim()} onClick={() => { gmAction({ kind: 'finish', text: text.trim() || '故事在此落幕。' }); setText(''); }}>以输入框内容作结局</button>
+                        <button className="btn sm" disabled={!actionTarget} onClick={() => gmAction({ kind: 'advance', linePlayerId: actionTarget })}>推进目标下一幕</button>
+                        <button className="btn sm" disabled={!actionTarget} onClick={() => gmAction({ kind: 'rewind', linePlayerId: actionTarget })}>回退目标上一幕</button>
+                        <button className="btn sm ghost danger" disabled={!actionTarget || !text.trim()} onClick={() => { gmAction({ kind: 'finish', linePlayerId: actionTarget, text: text.trim() || '故事在此落幕。' }); setText(''); }}>以输入框内容作目标结局</button>
+                        <label className="check-line" style={{ margin: 0 }}>
+                          <input type="checkbox" checked={gmBroadcast} onChange={(e) => setGmBroadcast(e.target.checked)} />
+                          旁白发给全体
+                        </label>
                       </div>
                     </div>
                   )}
@@ -357,7 +440,7 @@ export default function RoomPlay({
                 {mode === 'action' && !isGM && suggestions.length > 0 && (
                   <OptionChips
                     options={suggestions}
-                    disabled={busy || !!ilPending || state.finished}
+                    disabled={busy || !!ilPending || myFinished}
                     onPick={pickOption}
                     onEdit={fillInput}
                   />
@@ -373,11 +456,11 @@ export default function RoomPlay({
                     className="input composer-input"
                     rows={2}
                     value={text}
-                    disabled={actionLocked}
+                    disabled={modeInputLocked}
                     placeholder={
                       mode === 'chat' ? '输入聊天内容（所有玩家可见，最多 500 字），Enter 发送…'
                         : mode === 'dice' ? '输入骰子表达式，如 1d100、2d6+2，Enter 发送…'
-                          : isGM ? '写下旁白或裁定，Enter 发送…' : '描述你的行动，Enter 发送…'
+                          : isGM ? `写下旁白或裁定${actionTarget ? '' : '（先选择视角对象）'}，Enter 发送…` : (ilBlocking ? '请先完成幕间成长结算…' : '描述你的行动，Enter 发送…')
                     }
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => {
@@ -387,7 +470,7 @@ export default function RoomPlay({
                       }
                     }}
                   />
-                  <button className="btn primary send-btn" onClick={submit} disabled={!text.trim() || actionLocked}>
+                  <button className="btn primary send-btn" onClick={submit} disabled={!text.trim() || modeInputLocked}>
                     <Icon name="send" /> {mode === 'chat' ? '发送' : mode === 'dice' ? '掷骰' : isGM ? '旁白' : '行动'}
                   </button>
                 </div>

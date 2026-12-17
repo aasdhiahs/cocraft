@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "settingsTyped": "http://127.0.0.1:56667",
+  "autoSaved": "ws://127.0.0.1:56667/",
+  "switched": "ok",
+  "inlineRelay": {
+    "value": "http://127.0.0.1:56667",
+    "hint": "中继服务器地址 将连接：ws://127.0.0.1:56667/ 使用内置中继 测试中继",
+    "builtinBtn": true
+  },
+  "joinPrefilled": "http://127.0.0.1:56667",
+  "createClicked": true,
+  "roomCode": "174262",
+  "hostStatus": {
+    "hosting": true,
+    "relay": true,
+    "roomCode": "174262",
+    "port": 0,
+    "relayUrl": "ws://127.0.0.1:56667/",
+    "localUrl": "ws://127.0.0.1:56667/",
+    "addresses": [
+      "ws://127.0.0.1:56667/"
+    ],
+    "reconnecting": false
+  },
+  "guestJoined": {
+    "playerId": "p_829b37f7",
+    "members": 2
+  },
+  "hostReadyClicked": true,
+  "startClicked": true,
+  "beforeDrop": {
+    "turn": 1,
+    "hasCheck": true,
+    "hostOnPlay": true,
+    "hostPlayerEntries": 0
+  },
+  "resumedMs": 43,
+  "offlineNoise": [],
+  "roomClosedAfterDrop": false,
+  "hostStillHosting": {
+    "hosting": true,
+    "relay": true,
+    "roomCode": "174262",
+    "port": 0,
+    "relayUrl": "ws://127.0.0.1:56667/",
+    "localUrl": "ws://127.0.0.1:56667/",
+    "addresses": [
+      "ws://127.0.0.1:56667/"
+    ],
+    "reconnecting": false
+  },
+  "afterDrop": {
+    "turn": 2,
+    "hostOnPlay": true
+  }
+}

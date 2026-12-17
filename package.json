@@ -1,7 +1,7 @@
 {
   "name": "cocraft",
   "productName": "CoCraft",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "CoCraft - AI 守密人跑团台（Windows 桌面版）",
   "author": "CoCraft",
@@ -16,7 +16,8 @@
     "smoke": "vite build && electron . --smoke",
     "dist": "vite build && electron-builder --win",
     "seed": "node scripts/fetch-seed.cjs",
-    "release:github": "node scripts/release-github.cjs"
+    "release:github": "node scripts/release-github.cjs",
+    "clean:old": "node scripts/clean-old.cjs"
   },
   "build": {
     "appId": "com.cocraft.desktop",
@@ -30,7 +31,8 @@
       "electron/**/*",
       "dist/**/*",
       "package.json",
-      "shared/**/*"
+      "shared/**/*",
+      "scripts/clean-old.cjs"
     ],
     "win": {
       "icon": "build/icon.ico",

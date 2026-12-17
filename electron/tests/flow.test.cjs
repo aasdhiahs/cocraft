@@ -21,7 +21,12 @@ test('离线模板守秘：通关内置示例《雾屿灯塔》（拔网线可�
   const { store, dir } = freshStore();
   const g = games.createGame(store, { scenarioId: 'builtin-fog-lighthouse', characterId: 'builtin-linmo' });
   assert.equal(g.sceneIndex, 0);
-  assert.ok(g.log.length >= 2, '开局应有导语与场景叙述');
+  // v0.5：开局第一条必须是第一幕正文（不再把 scenario.intro 塞进叙事流）
+  assert.equal(g.log.length, 1, '开局只应有第一幕正文事件（intro 为开局前导语）');
+  assert.equal(g.log[0].type, 'gm');
+  assert.equal(g.log[0].meta.sceneIntro, true);
+  assert.match(g.log[0].text, /第一幕 · 雾中的礁石码头/);
+  assert.equal(g.log.some((e) => e.type === 'gm' && e.text === g.scenario.intro), false, 'intro 不应作为日志事件');
   assert.ok(g.suggestions.length >= 1, '开局应给出建议行动');
 
   let session = g;
@@ -155,4 +160,38 @@ test('模组详情页正文提取：去标签、去标签行、切出下载链�
   assert.equal(sc.source.downloadUrl, 'https://share.weiyun.com/abc');
   assert.equal(sc.scenes[0].name, '模组简介');
   assert.equal(sc.scenes[0].description, r.content);
+});
+
+test('正文导入：简介/背景/作者的话等前言不占第一幕，且保留为 intro', () => {
+  const md = [
+    '# 简介', '这是一个发生在雾港的故事。', '',
+    '# 背景', '一九二五年，灯塔重新亮起。', '',
+    '# 第一章 抵达雾港', '渡轮靠岸时，雾正浓。', '',
+    '## 第二节 灯塔', '门轴发出呻吟。',
+  ].join('\n');
+  const sc = gen.scenarioFromText(md, { title: '前言测试' });
+  assert.equal(sc.scenes.length, 2, '简介/背景不应生成可玩场景');
+  assert.equal(sc.scenes[0].name, '第一章 抵达雾港');
+  assert.match(sc.scenes[0].description, /渡轮靠岸/);
+  assert.match(sc.scenes[1].description, /门轴/);
+  assert.match(sc.intro, /这是一个发生在雾港的故事/);
+  assert.equal(sc.scenes.some((x) => /简介|背景/.test(x.name)), false);
+});
+
+test('模组简介（crawl）：标记 onlyIntro、保留 intro、开局首条为正文并追加明确简介提示', () => {
+  const sc = gen.scenarioFromCrawl(
+    { slug: 'intro-only', title: '只有简介', url: 'https://www.cthulhuclub.com/coc-mod/intro-only/', rule: 'CoC 7th', players: '1 人', difficulty: '入门', era: '1920s', region: '未知', author: '某作者' },
+    '这是一段模组简介正文，包含背景与氛围。', '',
+  );
+  assert.equal(sc.source.onlyIntro, true);
+  assert.match(sc.intro, /模组简介正文/);
+  const { store, dir } = freshStore();
+  store.data.scenarios.unshift(sc);
+  store.save();
+  const g = games.createGame(store, { scenarioId: sc.id, characterId: 'builtin-linmo' });
+  assert.equal(g.log[0].type, 'gm');
+  assert.equal(g.log[0].meta.sceneIntro, true);
+  assert.match(g.log[0].text, /模组简介/);
+  assert.ok(g.log.some((e) => e.type === 'system' && /当前条目为模组简介/.test(e.text)), '应明确提示只有简介');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

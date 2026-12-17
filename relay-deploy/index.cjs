@@ -37,21 +37,26 @@ const hub = new RoomHub({
     const t = agentTimers.get(room.code);
     if (t) { clearTimeout(t); agentTimers.delete(room.code); }
   },
+  agentGraceNoticeMs: Number(process.env.COCRAFT_AGENT_NOTICE_MS || P.LIMITS.agentGraceNoticeMs),
   onPresence: (room) => {
     if (room.agentClientId) {
       sendTo(room.agentClientId, { t: 'host:presence', roomCode: room.code, phase: room.phase, members: hub.getMembers(room.code) });
     }
   },
-  onAgentGone: (room) => {
-    // 房主掉线：保留 60 秒等待同一 hostToken 重连，否则解散
+  onAgentGone: (room, offlineAt) => {
+    // 房主掉线：从真正离线起算 60 秒等待同一 hostToken 重连，否则解散（重复调用不重置/不叠加）
+    const old = agentTimers.get(room.code);
+    if (old) { clearTimeout(old); agentTimers.delete(room.code); }
+    const since = Math.max(0, Date.now() - (offlineAt || Date.now()));
+    const remaining = Math.max(0, P.LIMITS.graceMs - since);
     const timer = setTimeout(() => {
       agentTimers.delete(room.code);
       const r = hub.getRoom(room.code);
-      if (r && !r.agentClientId) {
+      if (r && !r.closed && !r.agentClientId && r.agentOfflineAt && Date.now() - r.agentOfflineAt >= P.LIMITS.graceMs - 1000) {
         hub.publishEvent(r.code, { type: 'system', text: '房主离线超时，房间已解散。' });
         hub.closeRoom(r.code, 'HOST_LEFT');
       }
-    }, P.LIMITS.graceMs);
+    }, remaining);
     if (timer.unref) timer.unref();
     agentTimers.set(room.code, timer);
   },
@@ -95,7 +100,7 @@ wss.on('connection', (ws, req) => {
       }
       const room = hub.createRoom({ hostToken: msg.hostToken, mode: msg.mode, scenario: msg.scenario, options: msg.options, relay: true });
       hub.attachHostAgent(room.code, clientId);
-      sendTo(clientId, { t: 'relay:hostCreated', roomCode: room.code });
+      sendTo(clientId, { t: 'relay:hostCreated', roomCode: room.code, capabilities: { directedEvents: true, hostResume: true, heartbeat: true, version: '0.5.0' } });
       return;
     }
     if (msg.t === 'relay:hostResume') {
@@ -110,10 +115,15 @@ wss.on('connection', (ws, req) => {
       sendTo(clientId, { t: 'relay:hostResumed', roomCode: room.code });
       return;
     }
+    if (msg.t === 'host:ping') {
+      const room = hub.getRoom(msg.roomCode);
+      if (room && room.agentClientId === clientId) sendTo(clientId, { t: 'host:pong', t0: msg.t0 || 0 });
+      return;
+    }
     if (msg.t === 'host:event' || msg.t === 'host:state' || msg.t === 'host:error' || msg.t === 'host:close') {
       const room = hub.getRoom(msg.roomCode);
       if (!room || room.agentClientId !== clientId) return;
-      if (msg.t === 'host:event') hub.publishEvent(room.code, msg.event || {});
+      if (msg.t === 'host:event') hub.publishEvent(room.code, msg.event || {}, msg.to ? { toPlayerId: String(msg.to) } : {});
       else if (msg.t === 'host:state') hub.setGameState(room.code, msg.state || {});
       else if (msg.t === 'host:error') {
         const member = room.members.find((m) => m.playerId === msg.playerId);

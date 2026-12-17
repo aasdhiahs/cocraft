@@ -2,7 +2,10 @@ import { Icon } from '../Icon';
 
 export default function EntryView({ e, typing }: { e: any; typing?: any }) {
   const isTyping = typing && typing.id === e.id;
-  const text = isTyping ? typing.full.slice(0, typing.shown) : e.text;
+  const rawText = isTyping ? typing.full.slice(0, typing.shown) : e.text;
+  const text = rawText === undefined || rawText === null || rawText === ''
+    ? (e.type === 'gm' ? '（守密人没有留下文字）' : '（空消息）')
+    : rawText;
   const caret = isTyping && typing.shown < typing.full.length ? <span className="caret" /> : null;
 
   if (e.type === 'player' || e.type === 'action') {
@@ -30,7 +33,7 @@ export default function EntryView({ e, typing }: { e: any; typing?: any }) {
     const cls = 'entry entry-gm' + (e.meta?.sceneIntro ? ' scene-intro' : '') + (e.meta?.ending ? ' ending-block' : '');
     return (
       <div className={cls}>
-        <p className="gm-text">{text}{caret}</p>
+        <p className="gm-text">{isTyping && typing.shown >= typing.full.length ? typing.full : text}{caret}</p>
         {e.meta?.ending && <div className="ending-mark">— 终 —</div>}
       </div>
     );

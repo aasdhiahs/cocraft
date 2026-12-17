@@ -200,7 +200,16 @@ async function generateScenario({ idea, settings, apiKey, hasKey }) {
   return { scenario: localScenario(core), engine: 'template' };
 }
 
-/** 文本 → 剧本：JSON 直接归一化；md/txt 按标题/「第 N 幕」切分场景；正文保留在场景描述中，线索待作者在编辑器补充 */
+/** 前言/简介类标题（不生成可玩的第一幕）：简介、背景、作者的话、声明、目录、入场须知等 */
+const PREFACE_TITLE_RE = /^(?:第?[一二三四五六七八九十0-9]+[、.．:：\s-]*)?(?:模组简介|内容简介|故事简介|简介|背景介绍|故事背景|模组背景|背景|前言|序言|序|引言|摘要|作者的话|作者按|作者前言|声明|版权声明|免责声明|目录|入场须知|阅读须知|关于本模组|关于这个模组|about(?:\s+this)?(?:\s+module)?)(?:$|[\s:：·・\-—].*$)/i;
+
+function isPrefaceTitle(name) {
+  const t = String(name || '').replace(/^[#*_\s]+|[#*_\s]+$/g, '').trim();
+  if (!t || t.length > 24) return false;
+  return PREFACE_TITLE_RE.test(t);
+}
+
+/** 文本 → 剧本：JSON 直接归一化；md/txt 按真实章节标题/「第 N 幕」切分场景，前言/简介归入 intro 不占第一幕 */
 function scenarioFromText(text, meta = {}) {
   const rawText = String(text || '').replace(/\r\n/g, '\n').trim();
   if (!rawText) throw new Error('文件内容为空');
@@ -216,34 +225,55 @@ function scenarioFromText(text, meta = {}) {
     }
   }
   const lines = rawText.split('\n');
-  const sections = [];
-  let cur = null;
+  const preface = [];
+  const sceneSections = [];
+  const leading = [];
+  let cur = null; // { name, body, preface }
   for (const line of lines) {
-    const h = line.match(/^#{1,3}\s+(.+?)\s*#*\s*$/);
+    const h = line.match(/^\s*#{1,4}\s+(.+?)\s*#*\s*$/);
     const t = line.trim();
     const isAct = !h && t.length > 0 && t.length <= 40 && /^第[一二三四五六七八九十百0-9]+[幕章节回]([\s·・:：、-].*)?$/.test(t);
     if (h || isAct) {
-      cur = { name: (h ? h[1] : t).slice(0, 50), body: [] };
-      sections.push(cur);
-    } else {
-      if (!cur) {
-        cur = { name: meta.title ? '第一幕' : '第一幕', body: [] };
-        sections.push(cur);
-      }
+      const name = (h ? h[1] : t).slice(0, 50).trim();
+      cur = { name, body: [], preface: isPrefaceTitle(name) };
+      if (cur.preface) preface.push(cur); else sceneSections.push(cur);
+    } else if (cur) {
       cur.body.push(line);
+    } else {
+      leading.push(line);
     }
   }
-  let usable = sections.filter((s) => s.body.join('').trim().length > 0);
-  if (!usable.length) usable = [{ name: '第一幕', body: [rawText] }];
+  const nonEmpty = (arr) => arr.join('\n').trim();
+  // 只有 preface 标题、没有真实章节：没有正文可切，按旧行为把全文作为第一幕（但仍不把简介伪装成多幕）
+  let usable = sceneSections.filter((x) => nonEmpty(x.body).length > 0);
+  if (!usable.length) {
+    const onlyPrefaceWithBody = preface.some((x) => nonEmpty(x.body).length > 0);
+    if (onlyPrefaceWithBody) {
+      const introParts = [];
+      if (nonEmpty(leading)) introParts.push(nonEmpty(leading));
+      for (const x of preface) if (nonEmpty(x.body)) introParts.push(`${x.name}\n${nonEmpty(x.body)}`);
+      usable = [{ name: '第一幕', body: [rawText], preface: false }];
+      // 仍把前言内容记入 intro，供开局前导语使用
+      var forcedIntro = introParts.join('\n\n');
+    } else {
+      usable = [{ name: '第一幕', body: [rawText], preface: false }];
+    }
+  }
+  let introText = '';
+  const introParts = [];
+  if (nonEmpty(leading)) introParts.push(nonEmpty(leading));
+  for (const x of preface) if (nonEmpty(x.body)) introParts.push(`${x.name}\n${nonEmpty(x.body)}`);
+  if (introParts.length) introText = introParts.join('\n\n').slice(0, 4000);
+  else if (typeof forcedIntro === 'string' && forcedIntro) introText = forcedIntro.slice(0, 4000);
   if (usable.length > 24) {
     const head = usable.slice(0, 23);
     const tail = usable.slice(23);
-    head.push({ name: tail[0].name, body: [tail.map((s) => s.name + '\n' + s.body.join('\n')).join('\n\n')] });
+    head.push({ name: tail[0].name, body: [tail.map((x) => x.name + '\n' + x.body.join('\n')).join('\n\n')] });
     usable = head;
   }
-  const scenes = usable.map((s, i) => {
-    const body = s.body.join('\n').trim();
-    const name = /^第/.test(s.name) ? s.name : `第 ${i + 1} 幕 · ${s.name}`;
+  const scenes = usable.map((x, i) => {
+    const body = x.body.join('\n').trim();
+    const name = /^第/.test(x.name) ? x.name : `第 ${i + 1} 幕 · ${x.name}`;
     return {
       id: `s${i + 1}`,
       name,
@@ -266,7 +296,7 @@ function scenarioFromText(text, meta = {}) {
       sourceUrl: meta.sourceUrl || '',
     },
     synopsis: '（导入的正文尚未区分守密人真相。请在这里补充真相与禁区，AI 守密人会据此避免剧透；全文已保留在下面的场景描述里。）',
-    intro: '',
+    intro: introText,
     scenes,
     npcs: [],
     endings: [{ id: 'end1', title: '结局', text: '故事在这里落下了帷幕。' }],
@@ -294,7 +324,7 @@ function scenarioFromCrawl(mod, content, downloadUrl) {
       sourceUrl: mod.url || '',
     },
     synopsis: '',
-    intro: '',
+    intro: String(content || '').slice(0, 4000),
     scenes: [{ id: 's1', name: '模组简介', description: String(content || ''), atmosphere: '', clues: [], sanCheck: null }],
     npcs: [],
     endings: [{
@@ -308,9 +338,11 @@ function scenarioFromCrawl(mod, content, downloadUrl) {
       moduleTitle: mod.title,
       sourceUrl: mod.url || '',
       downloadUrl: downloadUrl || '',
+      onlyIntro: true,
     },
   };
   const sc = normalizeScenario(base, { forceNewId: false });
+  sc.source = { ...(sc.source || {}), onlyIntro: true };
   sc.slug = mod.slug;
   return sc;
 }
